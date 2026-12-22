@@ -193,6 +193,68 @@ deploys the worker on push to `main` when `apps/gateway/**` or
 `SUPABASE_SERVICE_ROLE_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 `GATEWAY_INTERNAL_SECRET`, and the `GATEWAY_URL` variable for the smoke test.
 
+## Gateway configuration
+
+Three distinct places, and conflating them is the usual cause of a Worker that
+deploys fine then 500s on first request.
+
+### 1. Cloudflare Worker secrets — encrypted, set once
+
+```bash
+pnpm secrets:push            # pushes all of these from your .env
+# or individually:
+pnpm --filter @serve/gateway exec wrangler secret put SUPABASE_URL
+```
+
+| Secret | Required | Value | Breaks if missing |
+|---|---|---|---|
+| `SUPABASE_URL` | yes | `https://<ref>.supabase.co` | Every authenticated request |
+| `SUPABASE_SERVICE_ROLE_KEY` | yes | Settings → API → `service_role` | Every authenticated request |
+| `AWS_ACCESS_KEY_ID` | yes | IAM user with Bedrock invoke | All inference |
+| `AWS_SECRET_ACCESS_KEY` | yes | — | All inference |
+| `INTERNAL_SECRET` | optional | `openssl rand -hex 32`, must equal `GATEWAY_INTERNAL_SECRET` in the web app | Dashboard playground only |
+
+`SUPABASE_URL` is the **project** URL, not the Postgres connection string. The
+worker talks to PostgREST over HTTPS, not to Postgres directly.
+
+### 2. Non-secret vars — committed in `wrangler.toml`
+
+| Var | Value | Notes |
+|---|---|---|
+| `AWS_REGION` | `eu-west-1` | Must match `.env`. Every catalog model is prefix-free, so any region offering them works — verify with `pnpm check:models`. |
+| `ENVIRONMENT` | `production` | Echoed by `/health` |
+
+Also in `wrangler.toml`: the `CACHE` KV namespace id (create with
+`wrangler kv namespace create CACHE`), the `RATE_LIMITER` binding, and the
+`ANALYTICS` dataset. The KV id ships as a placeholder and must be replaced.
+
+Deliberately **not** here: markup and the minimum charge. Those live in
+`pricing_config` so the worker, the web app and the ledger cannot disagree.
+
+### 3. GitHub repository secrets — for CI deploys
+
+`.github/workflows/deploy-gateway.yml` pushes the Worker secrets at deploy time,
+so they live in GitHub Environments rather than in any file.
+
+| Repository secret | Purpose |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | Deploy permission (Workers Scripts: Edit) |
+| `CLOUDFLARE_ACCOUNT_ID` | Target account |
+| `SUPABASE_URL` | Forwarded to the Worker |
+| `SUPABASE_SERVICE_ROLE_KEY` | Forwarded to the Worker |
+| `AWS_ACCESS_KEY_ID` | Forwarded to the Worker |
+| `AWS_SECRET_ACCESS_KEY` | Forwarded to the Worker |
+| `GATEWAY_INTERNAL_SECRET` | Forwarded as `INTERNAL_SECRET` |
+
+Plus the repository **variable** `GATEWAY_URL` for the post-deploy smoke test.
+
+Check what actually landed:
+
+```bash
+pnpm gateway:status
+```
+
+
 ## API
 
 Base URL: `https://api.serve.get-on.tech/v1`

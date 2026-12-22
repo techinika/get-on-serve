@@ -11,7 +11,12 @@ enabled = true
 
 [vars]
 ENVIRONMENT = "production"
-AWS_REGION = "us-east-1"
+# Not a secret, so it lives here rather than in `wrangler secret`.
+# eu-west-1 (Ireland) has broad Bedrock coverage and is the same region as the
+# Supabase project, which keeps the authorise/meter round trips short. Every
+# model in the catalog is prefix-free, so no geo-locked inference profile ties
+# us to a US region. Confirm with `pnpm check:models` before relying on it.
+AWS_REGION = "eu-west-1"
 # Markup over raw Bedrock cost. 1.20 = +20%.
 # Pricing policy lives in the pricing_config table, not here.
 # Floor charge per request in micro-USD, so sub-cent calls still earn revenue.
@@ -54,7 +59,7 @@ workers_dev = true
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
-AWS_REGION = "us-east-1"
+AWS_REGION = "eu-west-1"
 # Pricing policy lives in the pricing_config table, not here.
 
 [[env.staging.kv_namespaces]]
