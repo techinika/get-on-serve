@@ -1,0 +1,164 @@
+name: Deploy gateway
+
+# Deploys the Cloudflare Worker on push.
+#
+# Scoped by path so a change to the Next.js app doesn't redeploy the API, and
+# vice versa. The shared package is included because the worker bundles it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/gateway/**"
+      - "packages/shared/**"
+      - "supabase/**"
+      - ".github/workflows/deploy-gateway.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/gateway/**"
+      - "packages/shared/**"
+      - "supabase/**"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: staging
+        type: choice
+        options: [staging, production]
+
+concurrency:
+  # Never let two deploys of the same ref race each other.
+  group: gateway-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  database:
+    name: Database (schema & money)
+    runs-on: ubuntu-latest
+    # Billing arithmetic, balance mutation and payment idempotency all live in
+    # plpgsql, where TypeScript cannot help. These run against the real Supabase
+    # Postgres image so pg_cron, pgmq and pg_net behave as they do in production.
+    services:
+      postgres:
+        image: supabase/postgres:15.8.1.060
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["55434:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Apply migrations and run SQL tests
+        run: bash supabase/test/run.sh 55434
+        env:
+          PGPASSWORD: test
+
+  verify:
+    name: Typecheck & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --allow-build=esbuild --allow-build=workerd --allow-build=sharp
+
+      - name: Typecheck
+        run: pnpm --filter @serve/gateway typecheck
+
+      # Covers the event-stream parser, pricing math and the OpenAI<->Bedrock
+      # translation layer — the three places a silent bug would corrupt billing
+      # or break streaming.
+      - name: Test
+        run: pnpm --filter @serve/gateway test
+
+      - name: Dry-run build
+        # --env="" explicitly targets the top-level config; wrangler warns when
+        # multiple environments exist and none is named.
+        run: pnpm --filter @serve/gateway exec wrangler deploy --dry-run --outdir=/tmp/worker-build --env=""
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  deploy:
+    name: Deploy
+    # Pull requests are verified but never deployed.
+    if: github.event_name != 'pull_request'
+    needs: [verify, database]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.inputs.environment || 'production' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --allow-build=esbuild --allow-build=workerd --allow-build=sharp
+
+      - name: Deploy worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/gateway
+          # --env="" targets the top-level (production) config in wrangler.toml.
+          command: >-
+            deploy
+            ${{ github.event.inputs.environment == 'staging' && '--env staging' || '--env=""' }}
+          # Pushed to the Worker at deploy time so secrets live only in GitHub
+          # Environments, never in wrangler.toml or the repo.
+          secrets: |
+            SUPABASE_URL
+            SUPABASE_SERVICE_ROLE_KEY
+            AWS_ACCESS_KEY_ID
+            AWS_SECRET_ACCESS_KEY
+            INTERNAL_SECRET
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          INTERNAL_SECRET: ${{ secrets.GATEWAY_INTERNAL_SECRET }}
+
+      - name: Smoke test
+        # Confirms the deploy is actually serving before we call it a success.
+        run: |
+          set -euo pipefail
+          URL="${{ vars.GATEWAY_URL }}"
+          if [[ -z "$URL" ]]; then
+            echo "GATEWAY_URL variable not set; skipping smoke test."
+            exit 0
+          fi
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o /tmp/health.json -w '%{http_code}' "$URL/health" || true)
+            if [[ "$code" == "200" ]]; then
+              echo "Health check passed:"; cat /tmp/health.json; exit 0
+            fi
+            echo "Attempt $i returned $code; retrying in 5s..."
+            sleep 5
+          done
+          echo "Gateway did not become healthy." >&2
+          exit 1

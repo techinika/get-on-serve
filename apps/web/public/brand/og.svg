@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630"
+     role="img" aria-label="Serve — One API for every Bedrock model">
+  <title>Serve — One API for every Bedrock model</title>
+  <!--
+    Open Graph / Twitter card, 1200x630.
+
+    Static SVG rather than a generated OG image: the copy never varies per page,
+    so rendering it at request time would add a serverless invocation and a cold
+    start for no benefit. Note some scrapers will not fetch SVG — see the comment
+    in app/layout.tsx about rasterising this to PNG before launch.
+  -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#09090b"/>
+      <stop offset="1" stop-color="#18181b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="80" y1="80" x2="260" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#4338ca"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#6366f1" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="980" cy="160" r="420" fill="url(#glow)"/>
+
+  <!-- Mark, scaled 5.5x from the 32-grid original. -->
+  <g transform="translate(80 72) scale(5.5)">
+    <path d="M5 9 C 14 9, 14 16, 19 16" fill="none" stroke="url(#accent)"
+          stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M5 16 L 19 16" fill="none" stroke="url(#accent)"
+          stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M5 23 C 14 23, 14 16, 19 16" fill="none" stroke="url(#accent)"
+          stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="22.5" cy="16" r="4" fill="url(#accent)"/>
+  </g>
+
+  <g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="80" y="330" fill="#fafafa" font-size="76" font-weight="600" letter-spacing="-2">
+      Every Bedrock model.
+    </text>
+    <text x="80" y="412" fill="#8b8b94" font-size="76" font-weight="600" letter-spacing="-2">
+      One API key.
+    </text>
+    <text x="80" y="486" fill="#a1a1aa" font-size="30" font-weight="400">
+      OpenAI-compatible. No AWS account. Pay as you go in USD.
+    </text>
+
+    <g transform="translate(80 530)">
+      <rect width="560" height="56" rx="10" fill="#111113" stroke="#232327"/>
+      <text x="20" y="36" fill="#818cf8" font-size="22"
+            font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+        baseURL: "https://api.serve.get-on.tech/v1"
+      </text>
+    </g>
+  </g>
+</svg>

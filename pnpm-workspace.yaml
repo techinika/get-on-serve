@@ -1,0 +1,16 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# pnpm blocks postinstall scripts by default. These three legitimately need
+# them: workerd and esbuild download platform binaries, sharp builds its native
+# image bindings for Next.js.
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+  - sharp

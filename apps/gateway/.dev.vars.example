@@ -1,0 +1,14 @@
+# Local secrets for `wrangler dev`. Copy to `.dev.vars` and fill in.
+# `.dev.vars` is gitignored. In production these are set with
+# `wrangler secret put <NAME>` or pushed by the GitHub Actions workflow.
+
+SUPABASE_URL="https://xxxxxxxxxxxx.supabase.co"
+SUPABASE_SERVICE_ROLE_KEY="eyJhbGciOi..."
+
+AWS_ACCESS_KEY_ID=""
+AWS_SECRET_ACCESS_KEY=""
+
+# Shared secret letting the Next.js playground call the gateway on behalf of a
+# signed-in user. Must match GATEWAY_INTERNAL_SECRET in the web app.
+# Generate with: openssl rand -hex 32
+INTERNAL_SECRET=""

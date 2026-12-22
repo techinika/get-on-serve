@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"
+     role="img" aria-label="Serve">
+  <title>Serve</title>
+  <!--
+    Three upstream model routes converging into one endpoint — a picture of what
+    Serve does: many Bedrock models behind a single API.
+
+    Geometry notes:
+      * Sources sit at y = 9, 16, 23, symmetric about the convergence at y = 16.
+      * The middle route is straight: it reads as "pass straight through", and it
+        is what keeps the glyph legible once the curves blur at small sizes.
+      * Spread is deliberately tight (±7). An earlier four-route version spread
+        ±9 and the outer curves splayed far enough that the mark read as a squid
+        rather than a convergence.
+      * Stroke attributes are set per-path rather than inherited from a <g>, so
+        lightweight rasterisers that ignore group presentation attributes still
+        draw the strokes.
+  -->
+  <defs>
+    <linearGradient id="serveMark" x1="5" y1="8" x2="26" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#4338ca"/>
+    </linearGradient>
+  </defs>
+
+  <path d="M5 9 C 14 9, 14 16, 19 16" fill="none" stroke="url(#serveMark)"
+        stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M5 16 L 19 16" fill="none" stroke="url(#serveMark)"
+        stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M5 23 C 14 23, 14 16, 19 16" fill="none" stroke="url(#serveMark)"
+        stroke-width="2.5" stroke-linecap="round"/>
+
+  <circle cx="22.5" cy="16" r="4" fill="url(#serveMark)"/>
+</svg>

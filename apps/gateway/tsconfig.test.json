@@ -1,0 +1,12 @@
+{
+  // Separate from tsconfig.json because the tests run on Node (via esbuild +
+  // node) while src/ runs on workerd. Mixing @types/node into the worker config
+  // would let Node-only globals typecheck in code that cannot use them.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "WebWorker"],
+    "types": ["@cloudflare/workers-types", "node"],
+    "noEmit": true
+  },
+  "include": ["test/**/*.ts", "src/**/*.ts", "../../packages/shared/src/**/*.ts"]
+}

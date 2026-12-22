@@ -1,0 +1,71 @@
+name = "serve-gateway"
+main = "src/index.ts"
+compatibility_date = "2025-01-15"
+# Required for aws4fetch and anything else expecting Node-ish globals.
+compatibility_flags = ["nodejs_compat"]
+
+workers_dev = true
+
+[observability]
+enabled = true
+
+[vars]
+ENVIRONMENT = "production"
+AWS_REGION = "us-east-1"
+# Markup over raw Bedrock cost. 1.20 = +20%.
+# Pricing policy lives in the pricing_config table, not here.
+# Floor charge per request in micro-USD, so sub-cent calls still earn revenue.
+
+# ---------------------------------------------------------------------------
+# KV: API key auth cache, model catalog cache, opt-in response cache.
+# Create with: wrangler kv namespace create CACHE
+# ---------------------------------------------------------------------------
+[[kv_namespaces]]
+binding = "CACHE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# ---------------------------------------------------------------------------
+# Native edge rate limiting. Enforced before any storage round trip.
+# `period` only accepts 10 or 60.
+# ---------------------------------------------------------------------------
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }
+
+# ---------------------------------------------------------------------------
+# Analytics Engine: per-request telemetry, queried by the dashboard. Far cheaper
+# than aggregating over the Postgres billing tables.
+# ---------------------------------------------------------------------------
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "serve_requests"
+
+# ---------------------------------------------------------------------------
+# Secrets — never put these in this file. Set with:
+#   wrangler secret put SUPABASE_URL
+#   wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   wrangler secret put AWS_ACCESS_KEY_ID
+#   wrangler secret put AWS_SECRET_ACCESS_KEY
+# ---------------------------------------------------------------------------
+
+[env.staging]
+workers_dev = true
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+AWS_REGION = "us-east-1"
+# Pricing policy lives in the pricing_config table, not here.
+
+[[env.staging.kv_namespaces]]
+binding = "CACHE"
+id = "REPLACE_WITH_STAGING_KV_NAMESPACE_ID"
+
+[[env.staging.ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1002"
+simple = { limit = 120, period = 60 }
+
+[[env.staging.analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "serve_requests_staging"

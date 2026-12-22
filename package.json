@@ -1,0 +1,24 @@
+{
+  "name": "serve",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.14.0",
+  "scripts": {
+    "env:sync": "bash scripts/sync-env.sh",
+    "db:push": "bash scripts/db-push.sh",
+    "db:push:psql": "bash scripts/db-push.sh --psql",
+    "db:verify": "bash scripts/db-verify.sh",
+    "db:test": "bash supabase/test/run.sh",
+    "register:ipn": "bash scripts/register-ipn.sh",
+    "secrets:push": "bash scripts/push-worker-secrets.sh",
+    "dev:web": "pnpm --filter @serve/web dev",
+    "dev:gateway": "pnpm --filter @serve/gateway dev",
+    "build": "pnpm --filter @serve/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @serve/gateway test",
+    "deploy:gateway": "pnpm --filter @serve/gateway deploy"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

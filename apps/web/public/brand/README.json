@@ -1,0 +1,38 @@
+{
+  "$comment": "Design notes for the Serve brand mark. Not consumed at build time.",
+
+  "concept": "Serve routes many upstream models through one endpoint. The mark is a fan of four input nodes converging into a single filled node — a literal picture of the product. It reads as an 'S' rotated, and at 16px collapses into a recognisable arrow-like glyph rather than mush.",
+
+  "geometry": {
+    "viewBox": "0 0 32 32",
+    "grid": "32x32 with a 2px safe margin, so all strokes land on half-pixel boundaries at 16px and whole pixels at 32px",
+    "strokeWidth": 2.5,
+    "linecap": "round",
+    "linejoin": "round"
+  },
+
+  "palette": {
+    "accent": "#6366f1",
+    "accentLight": "#818cf8",
+    "accentDark": "#4338ca",
+    "ink": "#09090b",
+    "paper": "#fafafa",
+    "note": "Indigo matches the `accent` token already used in tailwind.config.ts, so the mark and the UI share one hue."
+  },
+
+  "files": {
+    "logo.svg": "Full lockup: mark plus wordmark, for the site header",
+    "logo-dark.svg": "Same lockup inverted for light backgrounds",
+    "icon.svg": "Square mark on a rounded tile, for favicons and app icons",
+    "icon-mono.svg": "Single-colour mark, for contexts that recolour icons",
+    "favicon.svg": "Simplified mark — detail removed so it survives 16px",
+    "apple-touch-icon.svg": "180x180 with the larger padding iOS expects",
+    "og.svg": "1200x630 social card"
+  },
+
+  "rationale": {
+    "no_gradient_in_favicon": "Gradients band badly at 16px and some favicon rasterisers drop them entirely. The favicon uses flat fills.",
+    "rounded_tile": "A bare glyph on transparent gets lost against arbitrary browser-tab backgrounds, so the icon variants sit on a filled tile.",
+    "mono_variant": "GitHub, some RSS readers and certain OS themes recolour icons wholesale; a single-path mono version prevents the fill from being flattened to a silhouette."
+  }
+}
