@@ -71,6 +71,7 @@ export class SesClient {
       accessKeyId: creds.accessKeyId,
       secretAccessKey: creds.secretAccessKey,
       service: "ses",
+      retries: 0, // SendEmail is not idempotent.
       region: creds.region,
     });
     this.region = creds.region;
@@ -125,7 +126,8 @@ export class SesClient {
 
     if (!res.ok) await this.raise(res);
     const json = (await res.json()) as { MessageId?: string };
-    return { messageId: json.MessageId ?? "" };
+    if (!json.MessageId) throw new SesError("No message ID returned", 502);
+    return { messageId: json.MessageId };
   }
 
   /**
@@ -205,6 +207,7 @@ export class SesClient {
  * reputation metrics. Blocking locally keeps that off our record.
  */
 export function isFromAllowed(from: string, identities: string[]): boolean {
+  if (!/^(?:[^<>\r\n,;]*<[^<>\s@]+@[^<>\s@]+>|[^<>\s@,;]+@[^<>\s@,;]+)$/.test(from)) return false;
   const address = extractAddress(from).toLowerCase();
   if (!address.includes("@")) return false;
   const domain = address.split("@")[1]!;

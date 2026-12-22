@@ -60,7 +60,7 @@ export default async function HomePage() {
             text: "Build a chatbot, extract data or generate embeddings. Switch between Claude, Llama and Nova with the OpenAI SDK.",
             rate: "Pay per input and output token. Rates vary by model.", anchor: "#models", detail: "Model pricing" },
           { name: "Mail", docs: "/docs/mail", dashboard: "/dashboard/mail", action: "Set up Mail",
-            text: "Send sign-in links, receipts and order updates from your own domain. Verify it once, then send HTML or plain text over HTTP.",
+            text: "Send sign-in links, receipts and order updates from your verified domain. Use our REST API or connect an existing app over SMTP.",
             rate: mailPrice, anchor: "#mail", detail: "Send an email" },
         ] as const).map(p => (
           <article key={p.name} className="card flex flex-col gap-4 sm:p-7">

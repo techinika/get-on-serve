@@ -67,6 +67,7 @@ export interface AuthContext extends AuthorizedRow {
 }
 
 export interface AuthorizeInput {
+  smtp?: boolean;
   /** Customer API key, for the public API path. */
   rawKey?: string | null;
   /** Account id, for the session-authenticated dashboard path. */
@@ -109,7 +110,7 @@ export async function authorize(env: Env, input: AuthorizeInput): Promise<AuthCo
     const raw = input.rawKey;
     if (!raw) throw errors.noKey();
     // Cheap shape check before spending a database round trip on it.
-    if (!raw.startsWith(KEY_PREFIX)) throw errors.badKey();
+    if (input.smtp ? !/^smtp-[a-f0-9]{24}:[a-f0-9]{64}$/.test(raw) : !raw.startsWith(KEY_PREFIX)) throw errors.badKey();
     keyHash = await sha256Hex(raw);
   }
 

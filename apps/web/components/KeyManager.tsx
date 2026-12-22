@@ -19,15 +19,17 @@ interface ApiKey {
 }
 
 interface Props {
+  smtp: boolean;
   product: "ai" | "mail";
   initialKeys: ApiKey[];
   models: Array<{ slug: string; displayName: string }>;
 }
 
-export function KeyManager({ initialKeys: keys, models, product }: Props) {
+export function KeyManager({ initialKeys: keys, models, product, smtp }: Props) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
+  const [username, setUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: "",
@@ -37,8 +39,8 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
     both: false,
   });
 
-  async function createKey(e: React.FormEvent) {
-    e.preventDefault();
+  async function createKey(rotate?: string) {
+    if (rotate && !confirm("Replace this SMTP password? The old password will stop working immediately.")) return;
     setCreating(true);
     setError(null);
 
@@ -47,7 +49,8 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          name: form.name || "Default key",
+          protocol: smtp ? "smtp" : "rest", rotate,
+          name: form.name || (smtp ? "SMTP login" : "Default key"),
           allowedModels: form.allowedModels,
           spendCapUsd: form.spendCapUsd ? Number(form.spendCapUsd) : undefined,
           rpmLimit: Number(form.rpmLimit) || 120,
@@ -59,6 +62,8 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
 
       // Held in component state only — never persisted, never re-fetchable.
       setNewKey(data.key);
+      setUsername(data.key_prefix);
+      window.scrollTo({ top: 0 });
       setForm({ name: "", allowedModels: [], spendCapUsd: "", rpmLimit: "120", both: false });
       router.refresh();
     } catch (err) {
@@ -69,23 +74,24 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
   }
 
   async function revoke(id: string) {
-    if (!confirm("Revoke this key? Applications using it will stop working within 60 seconds.")) {
+    if (!confirm("Revoke this credential? Applications using it will stop working.")) {
       return;
     }
     const res = await fetch(`/api/keys/${id}`, { method: "DELETE" });
     if (res.ok) {
+      if (keys.find(k => k.id === id)?.key_prefix === username) setNewKey(null);
       router.refresh();
-    }
+    } else setError("Could not revoke credential.");
   }
 
   return (
     <div className="space-y-6">
       {newKey && (
         <div className="card border-emerald-800 bg-emerald-950/20">
-          <h2 className="pb-1 font-medium text-emerald-300">Your new API key</h2>
+          <h2 className="pb-1 font-medium text-emerald-300">{smtp ? "Your SMTP credentials" : "Your new API key"}</h2>
+          {smtp && <p className="break-anywhere py-2 text-sm">Username: <code>{username}</code></p>}
           <p className="pb-3 text-sm text-muted">
-            Copy it now. For security we store only a hash, so this is the only
-            time it can be displayed.
+            Copy your {smtp ? "password" : "key"} now. It cannot be displayed again.
           </p>
           <div className="flex items-center gap-2">
             <code className="break-anywhere flex-1 rounded-lg border border-border bg-bg px-3 py-2 font-mono text-xs">
@@ -109,8 +115,8 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
         </div>
       )}
 
-      <form onSubmit={createKey} className="card space-y-4">
-        <h2 className="font-medium">Create {product === "ai" ? "an AI" : "a Mail"} key</h2>
+      <form onSubmit={e => { e.preventDefault(); void createKey(); }} className="card space-y-4">
+        <h2 className="font-medium">{smtp ? "Create SMTP credentials" : product === "ai" ? "Create an AI key" : "Create a Mail key"}</h2>
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
@@ -150,11 +156,11 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
           </div>
         </div>
 
-        <label className="flex items-center gap-2 text-sm">
+        {!smtp && <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-indigo-500" checked={form.both}
             onChange={(e) => setForm({ ...form, both: e.target.checked })} />
           Allow this key to access both workspaces
-        </label>
+        </label>}
 
         {product === "ai" && <div>
           <span className="label">Restrict to models (optional)</span>
@@ -195,13 +201,13 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
           className="btn-primary"
           disabled={creating}
         >
-          {creating ? "Creating…" : "Create key"}
+          {creating ? "Creating…" : smtp ? "Generate credentials" : "Create key"}
         </button>
       </form>
 
       <div className="space-y-2">
         {keys.length === 0 && (
-          <p className="text-sm text-muted">No keys yet.</p>
+          <p className="text-sm text-muted">{smtp ? "No SMTP credentials yet." : "No keys yet."}</p>
         )}
         {keys.map((k) => (
           <div
@@ -222,7 +228,7 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
                 )}
               </div>
               <code className="break-anywhere text-xs text-muted">
-                {k.key_prefix}••••••••••••{k.key_last4}
+                {smtp ? k.key_prefix : `${k.key_prefix}••••••••••••${k.key_last4}`}
               </code>
               <div className="pt-1 text-xs text-muted">
                 {k.rpm_limit} rpm · spent ${(k.spent_micro_usd / 1_000_000).toFixed(4)}
@@ -234,6 +240,7 @@ export function KeyManager({ initialKeys: keys, models, product }: Props) {
               </div>
             </div>
 
+            {smtp && k.status === "active" && <button type="button" disabled={creating} className="btn-secondary" onClick={() => createKey(k.id)}>Rotate password</button>}
             {k.status === "active" && (
               <button
                 type="button"

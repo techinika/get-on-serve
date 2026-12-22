@@ -42,6 +42,7 @@ function Reference({ rows }: { rows: string[][] }) {
 
 export default async function MailDocs() {
   const price = await getMailPricing();
+  const host = process.env.SMTP_HOST || "<SMTP host from Integrations>";
   return (
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <header className="mb-12 flex items-center justify-between">
@@ -55,7 +56,7 @@ export default async function MailDocs() {
       <h1 className="text-3xl font-semibold tracking-tight">Mail API reference</h1>
       <p className="mt-3 text-zinc-400">Send transactional email from your server using a verified domain.</p>
       <nav aria-label="On this page" className="my-8 flex flex-wrap gap-4 border-y border-border py-4 text-sm text-teal-300">
-        <a href="#setup">Setup</a><a href="#send">Send email</a><a href="#fields">Fields</a>
+        <a href="#setup">Setup</a><a href="#smtp">SMTP</a><a href="#send">REST API</a><a href="#fields">Fields</a>
         <a href="#identities">Sender identities</a><a href="#billing">Pricing</a><a href="#errors">Errors</a>
       </nav>
       <div className="space-y-12 text-sm leading-6 text-zinc-300 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-white [&_a]:text-teal-300 [&_a]:underline [&_section]:scroll-mt-6 [&_section]:space-y-4">
@@ -66,12 +67,31 @@ export default async function MailDocs() {
             <li>Open <Link href="/dashboard/mail">Sending domains</Link> and add a domain you control, such as <code>mail.example.com</code>.</li>
             <li>Publish all three DKIM CNAME records at your DNS provider. If it appends your zone automatically, enter only the relative record name. Leave proxying off.</li>
             <li>Click <strong>Check now</strong> or wait for the hourly check. DNS changes can take up to 72 hours. Once verified, you can send as <code>orders@mail.example.com</code>.</li>
-            <li><Link href="/dashboard/keys?workspace=mail">Create a Mail key</Link>. Save it as <code>SERVE_API_KEY</code> in your server environment. Keep it out of browser code and source control.</li>
+            <li>Choose <a href="#smtp">SMTP</a> or <Link href="/dashboard/keys?workspace=mail">create a REST key</Link>. For REST, save it as <code>SERVE_API_KEY</code> in your server environment. Keep credentials out of browser code and source control.</li>
             <li>Check your <Link href="/dashboard/billing?workspace=mail">prepaid balance</Link> before sending.</li>
           </ol>
         </section>
+        <section id="smtp">
+          <h2>Connect an app with SMTP</h2>
+          <p>Open <Link href="/dashboard/keys?workspace=mail&tab=smtp">Mail → Integrations → SMTP</Link>, generate a login and save the password immediately. A REST key cannot be used for SMTP. Rotating a password keeps the username and invalidates the previous password.</p>
+          <Reference rows={[
+            ["Host", host, "Use the outgoing mail server shown under Integrations."],
+            ["Port", "587 or 465", "Require STARTTLS on 587 or select implicit TLS (SSL/TLS) on 465. Keep certificate checks enabled."],
+            ["Authentication", "LOGIN or PLAIN over TLS", "Use your generated SMTP username and password. Set the envelope sender and From address to the same verified address."],
+          ]} />
+          <p>For WordPress, choose Other SMTP in your mail plugin. For Laravel, configure the SMTP mailer with these environment variables:</p>
+          <pre className="card overflow-auto text-xs"><code>{`MAIL_MAILER=smtp
+MAIL_HOST=${host}
+MAIL_PORT=587
+MAIL_ENCRYPTION=tls
+MAIL_USERNAME=your_smtp_username
+MAIL_PASSWORD=your_smtp_password
+MAIL_FROM_ADDRESS=orders@mail.example.com`}</code></pre>
+          <p>Send a test to an inbox you control and check <Link href="/dashboard/requests?workspace=mail">Mail requests</Link> for SMTP. A 250 after DATA means accepted, not delivered. Check credentials on 535, sender matching on 553 and credit on 452. Connection tests that only authenticate do not send or bill a message.</p>
+          <p>Submit plain text or HTML, up to 2 MiB and 50 recipients. Serve rebuilds the email from the sender, recipients, reply-to, subject and bodies. Custom headers are not retained. Attachments and inline files are rejected.</p>
+        </section>
         <section id="send">
-          <h2>Send your first email</h2>
+          <h2>Send your first email over REST</h2>
           <code className="break-anywhere block text-teal-300">POST {gatewayUrl}/v1/emails</code>
           <p>Replace the sender with your verified address and the recipient with an inbox you can check. Running the example sends a real email. The Node.js example uses built-in fetch; Python uses requests.</p>
           <CodeSample product="mail" />
@@ -104,7 +124,7 @@ export default async function MailDocs() {
         <section id="billing">
           <h2>Pricing and usage</h2>
           <p className="font-mono text-teal-300">{price}</p>
-          <p>Mail draws from the same USD balance as AI. The charge includes the subject, text and HTML in UTF-8 bytes. Charges round up to whole microdollars before markup. See individual charges in <Link href="/dashboard/usage?workspace=mail">Mail usage</Link>.</p>
+          <p>REST and SMTP use the same USD balance and rates. Each To, Cc or Bcc recipient counts once. The payload includes the subject, text and HTML in UTF-8 bytes, counted once per submission. Charges round up to whole microdollars before markup. See individual charges in <Link href="/dashboard/usage?workspace=mail">Mail usage</Link>.</p>
         </section>
         <section id="errors">
           <h2>Troubleshooting</h2>

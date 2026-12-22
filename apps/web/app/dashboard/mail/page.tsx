@@ -106,12 +106,11 @@ export default async function MailPage() {
             <div className="text-xs uppercase tracking-wide text-muted">Price</div>
             <div className="pt-1 font-mono text-xl">
               ${Number(pricing.price_per_1k).toFixed(2)}
-              <span className="text-sm text-muted"> / 1,000 emails</span>
+              <span className="text-sm text-muted"> / 1,000 recipients</span>
             </div>
           </div>
           <p className="max-w-sm text-xs text-muted">
-            Billed per message from your credit balance. No monthly minimum and
-            no per-seat fee — you pay only for what you send.
+            REST and SMTP share this rate, plus ${Number(pricing.price_per_gb)} per GB of content.
           </p>
         </div>
       )}
@@ -121,7 +120,7 @@ export default async function MailPage() {
       <section className="card">
         <h2 className="pb-2 font-medium">Sending</h2>
         <p className="pb-3 text-sm text-muted">
-          <Link href="/dashboard/keys?workspace=mail" className="underline">Create a Mail key</Link> and use it from your server.
+          <Link href="/dashboard/keys?workspace=mail" className="underline">Create a REST API key</Link> for the example below or <Link href="/dashboard/keys?workspace=mail&tab=smtp" className="underline">connect with SMTP</Link>.
         </p>
         <pre className="overflow-x-auto rounded-lg border border-border bg-bg p-3 text-xs">
           <code>{`curl ${process.env.NEXT_PUBLIC_GATEWAY_URL ?? ""}/v1/emails \\

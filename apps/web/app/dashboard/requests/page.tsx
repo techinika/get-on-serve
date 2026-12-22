@@ -126,7 +126,7 @@ export default async function RequestsPage({
                       }`}
                     />
                     <div>
-                      <code className="text-xs">{e.model_slug}</code>
+                        <code className="text-xs">{mail ? (e.endpoint === "smtp.send" ? "SMTP" : "REST API") : e.model_slug}</code>
                       <div className="pt-0.5 text-xs text-muted">
                         {new Date(e.created_at).toLocaleString()} · {e.endpoint}
                       </div>

@@ -88,7 +88,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                         {new Date(e.created_at).toLocaleString()}
                       </td>
                       <td className="px-4 py-2">
-                        <code className="text-xs">{e.model_slug}</code>
+                        <code className="text-xs">{mail ? (e.endpoint === "smtp.send" ? "SMTP" : "REST API") : e.model_slug}</code>
                         {e.cache_hit && <span className="badge ml-1.5 text-emerald-400">cached</span>}
                         {e.streamed && <span className="badge ml-1.5">stream</span>}
                       </td>

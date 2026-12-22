@@ -6,7 +6,7 @@ export async function getMailPricing() {
   const { data } = await client.from("mail_pricing")
     .select("price_per_1k, price_per_gb").eq("key", "transactional").maybeSingle();
   if (!data) return "Mail pricing is temporarily unavailable.";
-  return `$${Number(data.price_per_1k)} per 1,000 messages + $${Number(data.price_per_gb)} per GB of message content.`;
+  return `$${Number(data.price_per_1k)} per 1,000 recipients + $${Number(data.price_per_gb)} per GB of message content.`;
 }
 
 /**

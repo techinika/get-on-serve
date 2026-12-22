@@ -193,6 +193,55 @@ deploys the worker on push to `main` when `apps/gateway/**` or
 `SUPABASE_SERVICE_ROLE_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 `GATEWAY_INTERNAL_SECRET`, and the `GATEWAY_URL` variable for the smoke test.
 
+## Mail: SMTP submission
+
+SMTP is a second transport for Mail, alongside REST. The relay holds no AWS
+or database credentials. It authenticates and submits to the Worker over HTTPS.
+The Worker checks the login on every submission and sends via SES. There is no
+local spool: SMTP 250 after DATA means SES accepted the message, not delivery.
+Both transports reserve credit per recipient plus content bytes. Failed sends
+are refunded. Investigate stale `usage_events` rows with `product='mail'` and
+`status_code=202` against provider records before settling via `mail_finish`;
+do not blindly resend after an ambiguous timeout.
+
+### Deployment order
+
+1. Apply `0015_smtp_integration.sql` with `pnpm db:push:psql` **before**
+   deploying the web and gateway changes. Both REST and SMTP require the new RPCs.
+2. Generate a dedicated random secret (`openssl rand -hex 32`). Set the same
+   value on the relay and the Worker with
+   `pnpm --filter @serve/gateway exec wrangler secret put SMTP_RELAY_SECRET --env=""`.
+   Deploy the gateway. Keep this distinct from the dashboard internal secret.
+3. Give the relay a DNS-only hostname pointing at a TCP-capable host. Allow
+   inbound TCP 587 and 465. Mount a matching full-chain TLS certificate and
+   private key readable by container UID 1000. Restart after certificate renewal.
+4. Create `/etc/serve/smtp.env` outside the repository with restricted permissions:
+
+   ```dotenv
+   SMTP_HOST=smtp.example.com
+   GATEWAY_URL=https://serve-gateway.getonlinetechapp.workers.dev
+   SMTP_RELAY_SECRET=replace-with-the-worker-secret
+   TLS_CERT=/tls/fullchain.pem
+   TLS_KEY=/tls/privkey.pem
+   ```
+
+5. From the repo root, build and start the relay. Alternatively, the SMTP
+   workflow publishes `ghcr.io/techinika/get-on-serve-smtp:<commit-sha>`.
+
+   ```bash
+   docker build -f apps/smtp/Dockerfile -t serve-smtp .
+   docker run -d --restart unless-stopped --name serve-smtp \
+     --env-file /etc/serve/smtp.env -v /etc/serve/tls:/tls:ro \
+     -p 587:2587 -p 465:2465 serve-smtp
+   ```
+
+6. Set `SMTP_HOST` on the web host, deploy Next.js and open **Mail → Integrations → SMTP**.
+   Test with a verified sender and an inbox you control. See `/docs/mail#smtp`
+   for supported content and limits. REST credentials cannot authenticate via SMTP.
+
+`pnpm --filter @serve/smtp test` exercises both TLS modes using Python 3,
+OpenSSL and a mock gateway, without contacting SES.
+
 ## Gateway configuration
 
 Three distinct places, and conflating them is the usual cause of a Worker that

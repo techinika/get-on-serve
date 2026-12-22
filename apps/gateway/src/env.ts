@@ -31,6 +31,7 @@ export interface Env {
    * flying blind here risks the whole mail product.
    */
   SES_CONFIGURATION_SET?: string;
+  SMTP_RELAY_SECRET?: string;
 
   // --- Vars ---
   ENVIRONMENT?: string;

@@ -41,7 +41,7 @@ export default {
     const ctx: Ctx = {
       env,
       exec,
-      requestId: request.headers.get("x-request-id") ?? crypto.randomUUID(),
+      requestId: crypto.randomUUID(),
       startedAt: Date.now(),
     };
 
@@ -109,10 +109,19 @@ async function route(request: Request, ctx: Ctx, url: URL): Promise<Response> {
 
     // ------------------------------------------------------------- mail
     case "POST /v1/emails": {
-      const { response, auth } = await sendEmail(request, ctx, credentials);
-      // Mail is rate limited by request only; a token limit is meaningless here.
-      await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
-      return response;
+      return sendEmail(request, ctx, { rawKey: credentials.rawKey });
+    }
+    case "POST /internal/smtp/auth":
+    case "POST /internal/smtp/send": {
+      if (!ctx.env.SMTP_RELAY_SECRET || request.headers.get("x-relay-secret") !== ctx.env.SMTP_RELAY_SECRET) {
+        throw new ApiError(403, "permission_error", "Relay authorization required");
+      }
+      const smtp = { rawKey: credentials.rawKey, smtp: true };
+      if (path.endsWith("/auth")) {
+        await authorize(ctx.env, { ...smtp, product: "mail" });
+        return Response.json({ ok: true });
+      }
+      return sendEmail(request, ctx, smtp);
     }
 
     case "GET /v1/mail/identities": {

@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient, createClient, getAccount } from "@/lib/supabase/server";
-import { generateApiKey } from "@/lib/keys";
+import { generateApiKey, sha256Hex } from "@/lib/keys";
+import { randomBytes } from "node:crypto";
+
+async function smtpLogin(prefix = `smtp-${randomBytes(12).toString("hex")}`) {
+  const key = randomBytes(32).toString("hex");
+  return { key, prefix, hash: await sha256Hex(`${prefix}:${key}`), last4: key.slice(-4) };
+}
 
 /**
  * GET  /api/keys — list the account's keys (metadata only)
@@ -22,6 +28,7 @@ export async function GET() {
       "id, name, key_prefix, key_last4, allowed_models, spend_cap_micro_usd, spent_micro_usd, rpm_limit, scopes, status, last_used_at, created_at",
     )
     .eq("account_id", account.id)
+    .eq("protocol", "rest")
     .order("created_at", { ascending: false });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -38,12 +45,15 @@ export async function POST(request: Request) {
     spendCapUsd?: number;
     rpmLimit?: number;
     scopes?: string[];
+    protocol?: string;
+    rotate?: string;
   };
 
   // Product scope. Defaults to ai-only rather than everything: a key should
   // start with the narrowest useful access, and a mail key embedded in a client
   // app must not be able to spend credit on inference.
-  const scopes = (body.scopes ?? ["ai"]).filter((s) => s === "ai" || s === "mail");
+  const smtp = body.protocol === "smtp";
+  const scopes = smtp ? ["mail"] : (body.scopes ?? ["ai"]).filter((s) => s === "ai" || s === "mail");
   if (scopes.length === 0) {
     return NextResponse.json(
       { error: "At least one product scope is required ('ai' and/or 'mail')" },
@@ -52,6 +62,17 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
+  if (smtp && body.rotate) {
+    const { data: row } = await admin.from("api_keys").select("key_prefix")
+      .eq("account_id", account.id).eq("protocol", "smtp").eq("id", body.rotate).single();
+    if (!row) return NextResponse.json({ error: "SMTP login not found" }, { status: 404 });
+    const { key, hash, prefix, last4 } = await smtpLogin(row.key_prefix);
+    const { error } = await admin.from("api_keys").update({ key_hash: hash, key_last4: last4 })
+      .eq("account_id", account.id).eq("id", body.rotate).eq("protocol", "smtp")
+      .eq("status", "active").select("id").single();
+    if (error) return NextResponse.json({ error: "Could not rotate password" }, { status: 409 });
+    return NextResponse.json({ key, key_prefix: prefix }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   // Cap the number of live keys so a scripted loop can't fill the table.
   const { count } = await admin
@@ -67,7 +88,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { key, hash, prefix, last4 } = await generateApiKey();
+  const { key, hash, prefix, last4 } = await (smtp ? smtpLogin() : generateApiKey());
 
   const { data, error } = await admin
     .from("api_keys")
@@ -77,7 +98,8 @@ export async function POST(request: Request) {
       key_hash: hash,
       key_prefix: prefix,
       key_last4: last4,
-      allowed_models: body.allowedModels ?? [],
+      protocol: smtp ? "smtp" : "rest",
+      allowed_models: smtp ? [] : body.allowedModels ?? [],
       spend_cap_micro_usd:
         body.spendCapUsd && body.spendCapUsd > 0
           ? Math.round(body.spendCapUsd * 1_000_000)
@@ -97,6 +119,6 @@ export async function POST(request: Request) {
       key,
       warning: "Store this key now — it cannot be shown again.",
     },
-    { status: 201 },
+    { status: 201, headers: { "Cache-Control": "no-store" } },
   );
 }

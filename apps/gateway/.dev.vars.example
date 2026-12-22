@@ -12,3 +12,4 @@ AWS_SECRET_ACCESS_KEY=""
 # signed-in user. Must match GATEWAY_INTERNAL_SECRET in the web app.
 # Generate with: openssl rand -hex 32
 INTERNAL_SECRET=""
+SMTP_RELAY_SECRET=""

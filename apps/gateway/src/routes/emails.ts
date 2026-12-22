@@ -1,8 +1,10 @@
-import { authorize, type AuthContext } from "../auth.js";
+import { authorize } from "../auth.js";
 import type { Ctx } from "../env.js";
 import { errors } from "../errors.js";
 import { SesClient, SesError, isFromAllowed, extractAddress } from "../ses/client.js";
-import * as usage from "../usage.js";
+import { Db } from "../db.js";
+import { enforceRateLimit } from "../ratelimit.js";
+import { formatUsd } from "@serve/shared";
 
 /**
  * POST /v1/emails — transactional email via SES.
@@ -37,8 +39,8 @@ const asArray = (v: string | string[] | undefined): string[] =>
 export async function sendEmail(
   request: Request,
   ctx: Ctx,
-  credentials: { rawKey?: string | null; accountId?: string | null; internalSecret?: string | null },
-): Promise<{ response: Response; auth: AuthContext }> {
+  credentials: { rawKey: string | null; smtp?: boolean },
+): Promise<Response> {
   const body = (await request.json().catch(() => {
     throw errors.badRequest("Request body must be valid JSON");
   })) as EmailRequest;
@@ -72,6 +74,8 @@ export async function sendEmail(
   // Authorise against the mail product: the key must carry the scope and the
   // account must have mail enabled and a verified identity.
   const auth = await authorize(ctx.env, { ...credentials, product: "mail" });
+  if (!auth.key_id) throw errors.badKey();
+  await enforceRateLimit(ctx.env, auth.key_id, auth.rpm_limit);
 
   const identities = auth.sender_identities ?? [];
   if (identities.length === 0) {
@@ -95,8 +99,28 @@ export async function sendEmail(
     region: auth.byo_region ?? ctx.env.AWS_REGION,
   });
 
+  const db = new Db(ctx.env);
+  const state = await db.rpc<string>("mail_reserve", {
+    p_account: auth.account_id, p_key: auth.key_id, p_id: ctx.requestId,
+    p_endpoint: credentials.smtp ? "smtp.send" : "emails.send",
+    p_recipients: recipients.length, p_bytes: payloadBytes,
+  });
+  if (state === "cap") throw errors.spendCap();
+  if (state === "balance") throw errors.insufficientCredit(formatUsd(auth.balance_micro_usd));
+  if (state !== "reserved") throw errors.badKey();
+
+  async function finish(status: number, code?: string) {
+    try {
+      await db.rpc("mail_finish", { p_id: ctx.requestId, p_status: status,
+        p_error: code ?? null, p_ms: Date.now() - ctx.startedAt });
+    } catch {
+      // The charge is already durable. Do not invite a duplicate send after acceptance.
+      console.error("MAIL_SETTLEMENT_PENDING", ctx.requestId, status);
+    }
+  }
+  let result;
   try {
-    const result = await ses.sendEmail({
+    result = await ses.sendEmail({
       from: body.from,
       destination: {
         ...(to.length ? { ToAddresses: to } : {}),
@@ -117,53 +141,21 @@ export async function sendEmail(
       configurationSetName: ctx.env.SES_CONFIGURATION_SET,
     });
 
-    usage.record(ctx, {
-      auth,
-      modelSlug: "transactional",   // the mail_rates key
-      product: "mail",
-      endpoint: "emails.send",
-      usage: { inputTokens: 0, outputTokens: 0 },
-      messageCount: 1,
-      payloadBytes,
-      recipientCount: recipients.length,
-      latencyMs: Date.now() - ctx.startedAt,
-      statusCode: 200,
-      streamed: false,
-      cacheHit: false,
-    });
-
-    return {
-      response: Response.json({
+  } catch (err) {
+    await finish(err instanceof SesError ? err.statusCode : 502,
+      err instanceof SesError ? err.awsCode : "send_failed");
+    if (err instanceof SesError) throw translateSesError(err);
+    throw err;
+  }
+  await finish(200);
+  return Response.json({
         id: result.messageId,
         object: "email",
         from: body.from,
         to,
         subject: body.subject,
         created_at: new Date().toISOString(),
-      }),
-      auth,
-    };
-  } catch (err) {
-    if (!(err instanceof SesError)) throw err;
-
-    usage.record(ctx, {
-      auth,
-      modelSlug: "transactional",
-      product: "mail",
-      endpoint: "emails.send",
-      usage: { inputTokens: 0, outputTokens: 0 },
-      messageCount: 0,
-      payloadBytes,
-      recipientCount: recipients.length,
-      latencyMs: Date.now() - ctx.startedAt,
-      statusCode: err.statusCode,
-      errorCode: err.awsCode,
-      streamed: false,
-      cacheHit: false,
-    });
-
-    throw translateSesError(err);
-  }
+  });
 }
 
 /** Maps SES failures onto our error vocabulary. */

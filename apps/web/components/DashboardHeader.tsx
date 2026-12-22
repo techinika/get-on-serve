@@ -63,7 +63,7 @@ export function DashboardHeader({ balance }: { balance: number }) {
               const active = path === href || path.startsWith(`${href}/`) && href !== "/dashboard";
               return <Link key={href} href={{ pathname: href, query: href === "/dashboard/mail" ? {} : query }}
                 aria-current={active ? "page" : undefined}
-                className={`shrink-0 border-b-2 py-3 text-sm ${active ? "border-indigo-400 text-white" : "border-transparent text-zinc-400 hover:text-white"}`}>{label}</Link>;
+                className={`shrink-0 border-b-2 py-3 text-sm ${active ? "border-indigo-400 text-white" : "border-transparent text-zinc-400 hover:text-white"}`}>{isMail && href === "/dashboard/keys" ? "Integrations" : label}</Link>;
             })}
           </nav>
         </div>
