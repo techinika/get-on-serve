@@ -79,6 +79,8 @@ export interface AuthorizeInput {
   maxOutputTokens?: number;
   /** Rough input size, used for pessimistic pre-authorisation. */
   estInputTokens?: number;
+  /** Product being requested. Gated against the key scope and account flags. */
+  product?: "ai" | "mail";
 }
 
 /**
@@ -117,6 +119,7 @@ export async function authorize(env: Env, input: AuthorizeInput): Promise<AuthCo
     p_max_output_tokens: input.maxOutputTokens ?? 0,
     p_est_input_tokens: input.estInputTokens ?? 0,
     p_account_id: accountId,
+    p_product: input.product ?? "ai",
   });
 
   if (!result || result.ok !== true) {
@@ -129,10 +132,15 @@ export async function authorize(env: Env, input: AuthorizeInput): Promise<AuthCo
 /** Maps the database's denial reason onto the OpenAI error vocabulary. */
 function denialToError(result: AuthorizeResult | null, modelSlug?: string): ApiError {
   const reason = result && result.ok === false ? result.reason : "invalid_key";
+  const product = (result && result.ok === false ? result.product : undefined) ?? "ai";
 
   switch (reason) {
     case "account_suspended":
       return errors.suspended();
+    case "product_not_enabled":
+      return errors.productNotEnabled(product);
+    case "product_not_in_scope":
+      return errors.productNotInScope(product);
     case "model_not_allowed":
       return errors.modelNotAllowed(modelSlug ?? "unknown");
     case "model_not_found":

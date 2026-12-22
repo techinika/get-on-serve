@@ -25,6 +25,12 @@ export interface Env {
   AWS_REGION: string;
   /** Shared secret allowing the Next.js app to call on a user's behalf. */
   INTERNAL_SECRET?: string;
+  /**
+   * SES configuration set. Without one, bounce and complaint events are not
+   * published anywhere — and AWS pauses sending above 0.1% complaints, so
+   * flying blind here risks the whole mail product.
+   */
+  SES_CONFIGURATION_SET?: string;
 
   // --- Vars ---
   ENVIRONMENT?: string;

@@ -86,6 +86,10 @@ export interface AuthorizedRow {
   /** Platform guardrail, or null for BYO-key traffic. */
   guardrail: { id: string; version: string } | null;
   model: ResolvedModel | null;
+  /** Which product this authorisation is for. */
+  product: "ai" | "mail";
+  /** Verified sending identities. Mail product only. */
+  sender_identities: string[];
   byo_access_key_id: string | null;
   byo_secret_key: string | null;
   byo_region: string | null;
@@ -93,9 +97,12 @@ export interface AuthorizedRow {
 
 export interface DeniedRow {
   ok: false;
+  product?: string;
   reason:
     | "invalid_key"
     | "account_suspended"
+    | "product_not_enabled"
+    | "product_not_in_scope"
     | "model_not_allowed"
     | "model_not_found"
     | "spend_cap_reached"

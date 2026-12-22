@@ -23,10 +23,16 @@ import type { TokenUsage } from "@serve/shared";
 
 export interface MeterInput {
   auth: AuthContext;
+  /** Model slug for `ai`; mail_rates key for `mail`. */
   modelSlug: string;
   provider?: string;
+  product?: "ai" | "mail";
   endpoint: string;
   usage: TokenUsage;
+  /** Mail dimensions. Ignored for `ai`. */
+  messageCount?: number;
+  payloadBytes?: number;
+  recipientCount?: number;
   latencyMs: number;
   ttftMs?: number;
   statusCode: number;
@@ -58,7 +64,7 @@ export function record(ctx: Ctx, input: MeterInput): void {
         input.endpoint,
         input.auth.account_id,
         input.errorCode ?? "",
-        input.provider ?? "",
+        input.provider ?? input.product ?? "ai",
       ],
       doubles: [
         input.usage.inputTokens,
@@ -91,6 +97,10 @@ async function persist(ctx: Ctx, input: MeterInput): Promise<void> {
       p_streamed: input.streamed,
       p_cache_hit: input.cacheHit,
       p_request_id: ctx.requestId,
+      p_product: input.product ?? "ai",
+      p_message_count: input.messageCount ?? null,
+      p_payload_bytes: input.payloadBytes ?? null,
+      p_recipient_count: input.recipientCount ?? null,
     });
   } catch (err) {
     /*

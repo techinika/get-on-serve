@@ -131,6 +131,42 @@ export const errors = {
       "rate_limit_exceeded",
     ),
 
+  noVerifiedSender: () =>
+    new ApiError(
+      403,
+      "invalid_request_error",
+      "No verified sending identity on this account. Verify a domain at /dashboard/mail before sending.",
+      "from",
+      "no_verified_sender",
+    ),
+
+  senderNotVerified: (address: string, identities: string[]) =>
+    new ApiError(
+      403,
+      "invalid_request_error",
+      `'${address}' is not covered by a verified identity. Verified: ${identities.join(", ")}.`,
+      "from",
+      "sender_not_verified",
+    ),
+
+  productNotEnabled: (product: string) =>
+    new ApiError(
+      403,
+      "permission_error",
+      `The ${product} product is not enabled on this account. Enable it at /dashboard/settings.`,
+      undefined,
+      "product_not_enabled",
+    ),
+
+  productNotInScope: (product: string) =>
+    new ApiError(
+      403,
+      "permission_error",
+      `This API key is not scoped for ${product}. Create a key with ${product} access at /dashboard/keys.`,
+      undefined,
+      "product_not_in_scope",
+    ),
+
   badRequest: (message: string, param?: string) =>
     new ApiError(400, "invalid_request_error", message, param),
 

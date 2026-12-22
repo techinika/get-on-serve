@@ -81,6 +81,7 @@ export default async function DocsPage() {
             ["caching", "Caching"],
             ["models", "Models & pricing"],
             ["limits", "Rate limits"],
+            ["mail", "Transactional email"],
             ["errors", "Errors"],
           ].map(([id, label]) => (
             <li key={id}>
@@ -338,6 +339,39 @@ for await (const chunk of stream) {
         </p>
       </Section>
 
+      <Section id="mail" title="Transactional email">
+        <p>
+          <code className="text-zinc-300">POST /v1/emails</code> — the same key,
+          credit balance and dashboard as the AI product.
+        </p>
+        <p>
+          Two prerequisites: enable Mail on the account, and verify a sending
+          domain. Sending from an unverified identity is rejected before the
+          request leaves us, because a rejected attempt still counts against our
+          provider reputation.
+        </p>
+        <Code>{`curl ${GATEWAY}/v1/emails \\
+  -H "Authorization: Bearer sk_live_your_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "from": "Support <help@yourdomain.com>",
+    "to": ["customer@example.com"],
+    "subject": "Your receipt",
+    "html": "<p>Thanks for your order.</p>"
+  }'`}</Code>
+        <p>
+          Accepts <code>to</code>, <code>cc</code>, <code>bcc</code>,{" "}
+          <code>reply_to</code>, <code>text</code>, <code>html</code> and{" "}
+          <code>tags</code>. Up to 50 recipients per message.
+        </p>
+        <p>
+          <strong className="text-zinc-200">Key scoping.</strong> Keys carry a
+          product scope. A mail-only key cannot be used for inference — worth
+          using for keys that ship inside client applications, since inference
+          costs orders of magnitude more per call.
+        </p>
+      </Section>
+
       <Section id="errors" title="Errors">
         <p>Errors use the OpenAI envelope, so existing SDK error handling works unchanged.</p>
         <Code>{`{
@@ -367,6 +401,10 @@ for await (const chunk of stream) {
                 ["429", "token_rate_limit_exceeded", "Too many tokens this minute"],
                 ["400", "content_filter", "Blocked by content policy"],
                 ["503", "upstream_unavailable", "Model temporarily unavailable"],
+                ["403", "product_not_enabled", "Enable the product on your account"],
+                ["403", "product_not_in_scope", "Key is not scoped for this product"],
+                ["403", "no_verified_sender", "Verify a sending domain first"],
+                ["403", "sender_not_verified", "From address is not a verified identity"],
               ].map(([s, c, m]) => (
                 <tr key={c}>
                   <td className="px-3 py-2 font-mono">{s}</td>

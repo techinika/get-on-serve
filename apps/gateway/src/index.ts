@@ -5,6 +5,7 @@ import { ApiError } from "./errors.js";
 import { enforceRateLimit, enforceTokenLimit } from "./ratelimit.js";
 import { chatCompletions } from "./routes/chat.js";
 import { embeddings } from "./routes/embeddings.js";
+import { sendEmail } from "./routes/emails.js";
 import { getModelRoute, listModelsRoute, recommendRoute } from "./routes/models.js";
 
 /**
@@ -68,6 +69,7 @@ async function route(request: Request, ctx: Ctx, url: URL): Promise<Response> {
       service: "serve-gateway",
       environment: ctx.env.ENVIRONMENT ?? "production",
       currency: "USD",
+      products: ["ai", "mail"],
     });
   }
 
@@ -104,6 +106,14 @@ async function route(request: Request, ctx: Ctx, url: URL): Promise<Response> {
       return response;
     }
 
+    // ------------------------------------------------------------- mail
+    case "POST /v1/emails": {
+      const { response, auth } = await sendEmail(request, ctx, credentials);
+      // Mail is rate limited by request only; a token limit is meaningless here.
+      await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
+      return response;
+    }
+
     case "POST /v1/embeddings": {
       const { response, auth } = await embeddings(request, ctx, credentials);
       const bucket = auth.key_id ?? auth.account_id;
@@ -126,6 +136,7 @@ async function route(request: Request, ctx: Ctx, url: URL): Promise<Response> {
         rpm_limit: auth.rpm_limit,
         tpm_limit: auth.tpm_limit,
         prompt_cache: auth.prompt_cache,
+        product: auth.product,
         allowed_models: auth.allowed_models.length > 0 ? auth.allowed_models : "all",
         spend_cap_usd:
           auth.spend_cap_micro_usd !== null ? formatUsd(auth.spend_cap_micro_usd, 6) : null,

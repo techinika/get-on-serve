@@ -70,9 +70,13 @@ echo "=== tests ==="
 status=0
 for f in supabase/test/*.test.sql; do
   if ! out=$("${PSQL[@]}" -f "$f" 2>&1); then status=1; fi
+  # Strip only the NOTICE prefix. An earlier version stripped ERROR too, which
+  # made a failed migration or an aborted DO block look like a test that simply
+  # stopped printing — the worst possible failure mode for a test harness.
   echo "$out" \
     | grep -E "PASS|FAIL|ERROR|^--|^ALL|^ +" \
-    | sed -E 's/^psql:[^ ]+ (NOTICE|ERROR): +//'
+    | sed -E 's/^psql:[^ ]+ NOTICE: +//' \
+    | sed -E 's/^psql:([^ ]+) ERROR: +/ERROR in \1: /'
 done
 
 exit $status

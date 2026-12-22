@@ -6,6 +6,7 @@ import { StreamTranslator, toChatCompletion } from "../src/translate/to-openai";
 import type { ChatCompletionRequest } from "../../../packages/shared/src/openai";
 import type { ConverseSystemBlock } from "../src/bedrock/client";
 import { parseAutoModel } from "../src/router";
+import { isFromAllowed, extractAddress } from "../src/ses/client";
 
 /** `system` is a union of text blocks and cache markers; narrow before reading. */
 const systemText = (b: ConverseSystemBlock | undefined): string | undefined =>
@@ -172,6 +173,40 @@ console.log("\n-- openai -> converse --");
     ]}],
   }, sonnet);
   check("base64 image accepted", body.messages[0]!.content[1]?.image?.format === "png", body.messages[0]);
+}
+
+console.log("\n-- mail sender identity --");
+{
+  check("extracts address from display name",
+    extractAddress("Serve Support <help@example.com>") === "help@example.com");
+  check("passes through a bare address",
+    extractAddress("help@example.com") === "help@example.com");
+
+  // A domain identity authorises every address at that domain.
+  check("domain identity allows any local part",
+    isFromAllowed("anything@example.com", ["example.com"]));
+  check("domain identity allows subdomains",
+    isFromAllowed("no-reply@mail.example.com", ["example.com"]));
+  check("domain identity with display name",
+    isFromAllowed("Serve <hi@example.com>", ["example.com"]));
+
+  // This is the control that stops one tenant sending as another's domain.
+  check("rejects an unrelated domain",
+    !isFromAllowed("spoof@evil.com", ["example.com"]));
+  // Suffix matching must not be naive: notexample.com is NOT example.com.
+  check("rejects a domain that merely ends with the identity",
+    !isFromAllowed("spoof@notexample.com", ["example.com"]));
+
+  // An email identity authorises exactly that address, nothing else.
+  check("email identity allows the exact address",
+    isFromAllowed("noreply@example.com", ["noreply@example.com"]));
+  check("email identity rejects a sibling address",
+    !isFromAllowed("other@example.com", ["noreply@example.com"]));
+
+  check("no identities means nothing is allowed",
+    !isFromAllowed("hi@example.com", []));
+  check("rejects a malformed from address",
+    !isFromAllowed("not-an-email", ["example.com"]));
 }
 
 console.log("\n-- auto router --");
