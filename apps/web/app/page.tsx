@@ -2,7 +2,7 @@ import Link from "next/link";
 import { TaskRecommender } from "@/components/TaskRecommender";
 import { CodeSample } from "@/components/CodeSample";
 import { Logo } from "@/components/Logo";
-import { getPricedModels } from "@/lib/pricing";
+import { getMailPricing, getPricedModels } from "@/lib/pricing";
 import { getUser } from "@/lib/supabase/server";
 
 /**
@@ -16,54 +16,81 @@ import { getUser } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [{ models, degraded }, user] = await Promise.all([
+  const [{ models, degraded }, user, mailPrice] = await Promise.all([
     getPricedModels(),
     // Signed-in visitors previously saw an identical page to signed-out ones,
     // so a successful sign-in that landed here looked like nothing happened.
     getUser().catch(() => null),
+    getMailPricing(),
   ]);
 
   const featured = models.filter((m) => m.modality === "text").slice(0, 6);
   const extras = models.length - featured.length;
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-16">
-      <header className="flex items-center justify-between pb-20">
+    <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
         <Logo />
-        <nav className="flex items-center gap-6 text-sm text-muted">
-          <Link href="/#models" className="hover:text-zinc-100">Models</Link>
-          <Link href="/#pricing" className="hover:text-zinc-100">Pricing</Link>
-          <Link href="/docs" className="hover:text-zinc-100">Docs</Link>
+        <nav className="flex items-center gap-3 text-sm text-zinc-300 sm:gap-6">
+          <a href="#pricing" className="hover:text-white">Pricing</a>
+          <Link href="/docs" className="hover:text-white">Docs</Link>
           {user ? (
             <Link href="/dashboard" className="btn-primary">Dashboard</Link>
           ) : (
-            <Link href="/login" className="btn-primary">Get an API key</Link>
+            <Link href="/login" className="btn-primary">Sign in</Link>
           )}
         </nav>
       </header>
 
-      <section className="pb-16">
-        <h1 className="max-w-3xl text-5xl font-semibold leading-[1.1] tracking-tight">
-          Every major AI model.
+      <section className="py-14 text-center sm:py-20">
+        <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
+          AI and transactional email.
           <br />
-          <span className="text-muted">One API key. No accounts to set up.</span>
+          <span className="text-indigo-300">One developer account.</span>
         </h1>
-        <p className="mt-6 max-w-2xl text-lg text-muted">
-          Claude, Llama, Mistral and Command behind a single OpenAI-compatible
-          endpoint. Pick whichever model suits the job and switch whenever you
-          like — same key, same request shape, one bill.
+        <p className="mx-auto mt-5 max-w-xl text-lg text-zinc-400">
+          Use either API or both. Manage keys, track requests and pay for what
+          you use from one prepaid USD balance.
         </p>
-        <div className="mt-8 flex flex-wrap items-center gap-3">
-          {user ? (
-            <Link href="/dashboard" className="btn-primary">Go to dashboard</Link>
-          ) : (
-            <Link href="/login" className="btn-primary">Start with $0.25 free</Link>
-          )}
-          <Link href="/docs" className="btn-secondary">Read the docs</Link>
-        </div>
       </section>
 
-      {/* The recommender is the differentiator, so it goes above the fold. */}
+      <section id="pricing" aria-label="Products and pricing" className="grid scroll-mt-6 gap-4 pb-16 sm:grid-cols-2">
+        {([
+          { name: "AI", docs: "/docs", dashboard: "/dashboard/playground", action: "Try the playground",
+            text: "Build a chatbot, extract data or generate embeddings. Switch between Claude, Llama and Nova with the OpenAI SDK.",
+            rate: "Pay per input and output token. Rates vary by model.", anchor: "#models", detail: "Model pricing" },
+          { name: "Mail", docs: "/docs/mail", dashboard: "/dashboard/mail", action: "Set up Mail",
+            text: "Send sign-in links, receipts and order updates from your own domain. Verify it once, then send HTML or plain text over HTTP.",
+            rate: mailPrice, anchor: "#mail", detail: "Send an email" },
+        ] as const).map(p => (
+          <article key={p.name} className="card flex flex-col gap-4 sm:p-7">
+            <h2 className="flex items-center gap-3 text-2xl font-semibold">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" className={p.name === "AI" ? "size-7 text-indigo-300" : "size-7 text-teal-300"}>
+                {p.name === "AI" ? <path d="M10 3q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9ZM19 2v6m-3-3h6"/> : <><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></>}
+              </svg>Serve {p.name}
+            </h2>
+            <p className="flex-1 leading-relaxed text-zinc-300">{p.text}</p>
+            <div className="border-t border-border pt-4 text-sm text-zinc-400">
+              <p>{p.rate}</p>
+              <a href={p.anchor} className="mt-2 inline-block text-zinc-200 underline underline-offset-4">{p.detail} ↓</a>
+            </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link href={p.dashboard} className="btn-primary">{p.action}</Link>
+              <Link href={p.docs} className="text-sm hover:underline">{p.name} docs →</Link>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section id="mail" className="scroll-mt-6 pb-16">
+        <h2 className="text-xl font-semibold">Send an order confirmation</h2>
+        <p className="py-4 text-sm text-zinc-400">
+          <Link className="text-teal-300 underline" href="/docs/mail#setup">Verify your domain and create a Mail key</Link>.
+          Set SERVE_API_KEY on your server and replace the example addresses below.
+        </p>
+        <CodeSample product="mail" />
+      </section>
+
       <section className="pb-20">
         <h2 className="pb-1 text-xl font-semibold">Not sure which model?</h2>
         <p className="pb-5 text-sm text-muted">
@@ -73,7 +100,7 @@ export default async function HomePage() {
       </section>
 
       <section id="quickstart" className="pb-20">
-        <h2 className="pb-1 text-xl font-semibold">Drop-in compatible</h2>
+        <h2 className="pb-1 text-xl font-semibold">Call an AI model</h2>
         <p className="pb-5 text-sm text-muted">
           Change one line — the base URL. Works with the official OpenAI SDKs,
           LangChain, the Vercel AI SDK, Cursor and anything else that speaks the
@@ -82,12 +109,10 @@ export default async function HomePage() {
         <CodeSample />
       </section>
 
-      <section id="models" className="pb-20">
+      <section id="models" className="scroll-mt-6 overflow-x-auto pb-20">
         <h2 className="pb-1 text-xl font-semibold">Models &amp; pricing</h2>
         <p className="pb-5 text-sm text-muted">
-          Every model here is reachable with the same key and the same request
-          shape. USD per million tokens, billed from prepaid credit — no
-          subscription, no minimum spend.
+          USD per million tokens. AI requests have a minimum charge of $0.001.
         </p>
 
         {degraded && (
@@ -96,7 +121,7 @@ export default async function HomePage() {
           </p>
         )}
 
-        <div className="overflow-hidden rounded-xl border border-border">
+        <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
             <thead className="bg-zinc-900/60 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
@@ -136,36 +161,6 @@ export default async function HomePage() {
             .
           </p>
         )}
-      </section>
-
-      <section id="pricing" className="grid gap-4 pb-20 sm:grid-cols-2">
-        {[
-          {
-            title: "No accounts to set up",
-            body: "No cloud console, no IAM roles, no quota requests, no waiting for model access. Sign up, take a key, make a request.",
-          },
-          {
-            title: "Prepaid credit in USD",
-            body: "Top up by card or mobile money. Your balance is held in USD, so what you pay is exactly what you are credited.",
-          },
-          {
-            title: "Free cache hits",
-            body: "Send cache: true and identical requests are served from the edge at zero token cost. We pass the whole saving to you.",
-          },
-          {
-            title: "Automatic failover",
-            body: "Pass a fallbacks list and we reroute around throttling and capacity errors before your request ever fails.",
-          },
-          {
-            title: "Switch models in one line",
-            body: "Every model takes the same request shape, so comparing a cheap model against a frontier one is a one-word change.",
-          },
-        ].map((f) => (
-          <div key={f.title} className="card">
-            <h3 className="pb-2 font-medium">{f.title}</h3>
-            <p className="text-sm text-muted">{f.body}</p>
-          </div>
-        ))}
       </section>
 
       <footer className="border-t border-border pt-8 text-xs text-muted">

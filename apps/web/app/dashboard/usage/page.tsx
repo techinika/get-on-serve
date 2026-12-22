@@ -12,7 +12,8 @@ interface SummaryRow {
   errors: number;
 }
 
-export default async function UsagePage() {
+export default async function UsagePage({ searchParams }: { searchParams: Promise<{ workspace?: string }> }) {
+  const mail = (await searchParams).workspace === "mail";
   const account = (await getAccount())!;
   const supabase = await createClient();
 
@@ -21,9 +22,10 @@ export default async function UsagePage() {
     supabase
       .from("usage_events")
       .select(
-        "model_slug, endpoint, input_tokens, output_tokens, billed_micro_usd, latency_ms, ttft_ms, status_code, error_code, streamed, cache_hit, created_at",
+        "model_slug, endpoint, input_tokens, output_tokens, billed_micro_usd, latency_ms, ttft_ms, status_code, error_code, streamed, cache_hit, created_at, recipient_count, message_count, payload_bytes",
       )
       .eq("account_id", account.id)
+      .eq("product", mail ? "mail" : "ai")
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
@@ -35,7 +37,7 @@ export default async function UsagePage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold">Usage</h1>
-        <p className="pt-1 text-sm text-muted">Daily spend over the last 30 days</p>
+        <p className="pt-1 text-sm text-muted">Shared spend across AI and Mail · Last 30 days</p>
       </div>
 
       {rows.length === 0 ? (
@@ -65,16 +67,15 @@ export default async function UsagePage() {
           </div>
 
           <section>
-            <h2 className="pb-3 text-sm font-medium text-muted">Request log (last 100)</h2>
+            <h2 className="pb-3 text-sm font-medium text-muted">{mail ? "Mail" : "AI"} requests (last 100)</h2>
             <div className="overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm">
                 <thead className="bg-zinc-900/60 text-left text-xs uppercase tracking-wide text-muted">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">Time</th>
-                    <th className="px-4 py-2.5 font-medium">Model</th>
-                    <th className="px-4 py-2.5 text-right font-medium">In</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Out</th>
-                    <th className="px-4 py-2.5 text-right font-medium">TTFT</th>
+                    <th className="px-4 py-2.5 font-medium">{mail ? "Type" : "Model"}</th>
+                    {(mail ? ["Messages", "Recipients", "Bytes"] : ["In", "Out", "TTFT"]).map(label =>
+                      <th key={label} className="px-4 py-2.5 text-right font-medium">{label}</th>)}
                     <th className="px-4 py-2.5 text-right font-medium">Total</th>
                     <th className="px-4 py-2.5 text-right font-medium">Cost</th>
                     <th className="px-4 py-2.5 font-medium">Status</th>
@@ -91,10 +92,10 @@ export default async function UsagePage() {
                         {e.cache_hit && <span className="badge ml-1.5 text-emerald-400">cached</span>}
                         {e.streamed && <span className="badge ml-1.5">stream</span>}
                       </td>
-                      <td className="px-4 py-2 text-right font-mono text-xs">{e.input_tokens}</td>
-                      <td className="px-4 py-2 text-right font-mono text-xs">{e.output_tokens}</td>
+                      <td className="px-4 py-2 text-right font-mono text-xs">{mail ? e.message_count : e.input_tokens}</td>
+                      <td className="px-4 py-2 text-right font-mono text-xs">{mail ? e.recipient_count : e.output_tokens}</td>
                       <td className="px-4 py-2 text-right font-mono text-xs text-muted">
-                        {e.ttft_ms ? `${e.ttft_ms}ms` : "—"}
+                        {mail ? e.payload_bytes : e.ttft_ms ? `${e.ttft_ms}ms` : "—"}
                       </td>
                       <td className="px-4 py-2 text-right font-mono text-xs text-muted">
                         {e.latency_ms}ms

@@ -16,8 +16,9 @@ export const revalidate = 300;
  * date the way hand-written docs always do.
  */
 
-const GATEWAY =
-  process.env.NEXT_PUBLIC_GATEWAY_URL ?? "https://api.example.com";
+import { gatewayUrl as GATEWAY } from "@/lib/gateway-url";
+
+export const metadata = { title: "AI API reference" };
 
 function Code({ children }: { children: string }) {
   return (
@@ -59,7 +60,11 @@ export default async function DocsPage() {
         </nav>
       </header>
 
-      <h1 className="text-3xl font-semibold tracking-tight">API reference</h1>
+      <nav className="mb-6 flex gap-5 text-sm" aria-label="Product documentation">
+        <Link href="/docs" aria-current="page" className="text-indigo-300 underline underline-offset-4">AI API</Link>
+        <Link href="/docs/mail">Mail API →</Link>
+      </nav>
+      <h1 className="text-3xl font-semibold tracking-tight">AI API reference</h1>
       <p className="pt-2 pb-10 text-muted">
         Serve implements the OpenAI chat and embeddings API. Any client that
         speaks that protocol works by changing the base URL.
@@ -272,7 +277,7 @@ for await (const chunk of stream) {
       </Section>
 
       <Section id="models" title="Models & pricing">
-        <p>USD per million tokens. These are final — nothing is added at request time.</p>
+        <p>USD per million tokens. The minimum charge is $0.001 per billable AI request.</p>
         <div className="overflow-hidden rounded-xl border border-border">
           <table className="w-full text-xs">
             <thead className="bg-zinc-900/60 text-left uppercase tracking-wide text-muted">
@@ -340,36 +345,8 @@ for await (const chunk of stream) {
       </Section>
 
       <Section id="mail" title="Transactional email">
-        <p>
-          <code className="text-zinc-300">POST /v1/emails</code> — the same key,
-          credit balance and dashboard as the AI product.
-        </p>
-        <p>
-          Two prerequisites: enable Mail on the account, and verify a sending
-          domain. Sending from an unverified identity is rejected before the
-          request leaves us, because a rejected attempt still counts against our
-          provider reputation.
-        </p>
-        <Code>{`curl ${GATEWAY}/v1/emails \\
-  -H "Authorization: Bearer sk_live_your_key" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "from": "Support <help@yourdomain.com>",
-    "to": ["customer@example.com"],
-    "subject": "Your receipt",
-    "html": "<p>Thanks for your order.</p>"
-  }'`}</Code>
-        <p>
-          Accepts <code>to</code>, <code>cc</code>, <code>bcc</code>,{" "}
-          <code>reply_to</code>, <code>text</code>, <code>html</code> and{" "}
-          <code>tags</code>. Up to 50 recipients per message.
-        </p>
-        <p>
-          <strong className="text-zinc-200">Key scoping.</strong> Keys carry a
-          product scope. A mail-only key cannot be used for inference — worth
-          using for keys that ship inside client applications, since inference
-          costs orders of magnitude more per call.
-        </p>
+        <p>Mail shares your prepaid balance and requires a key with Mail access.</p>
+        <Link href="/docs/mail" className="text-teal-300 underline">Verify a domain and send your first email →</Link>
       </Section>
 
       <Section id="errors" title="Errors">

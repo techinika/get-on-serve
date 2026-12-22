@@ -19,13 +19,13 @@ interface ApiKey {
 }
 
 interface Props {
+  product: "ai" | "mail";
   initialKeys: ApiKey[];
   models: Array<{ slug: string; displayName: string }>;
 }
 
-export function KeyManager({ initialKeys, models }: Props) {
+export function KeyManager({ initialKeys: keys, models, product }: Props) {
   const router = useRouter();
-  const [keys, setKeys] = useState(initialKeys);
   const [creating, setCreating] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +34,7 @@ export function KeyManager({ initialKeys, models }: Props) {
     allowedModels: [] as string[],
     spendCapUsd: "",
     rpmLimit: "120",
-    // Narrowest useful default. A key that can do everything is the wrong
-    // starting point when one product costs ~100x more per call than the other.
-    scopes: ["ai"] as string[],
+    both: false,
   });
 
   async function createKey(e: React.FormEvent) {
@@ -53,7 +51,7 @@ export function KeyManager({ initialKeys, models }: Props) {
           allowedModels: form.allowedModels,
           spendCapUsd: form.spendCapUsd ? Number(form.spendCapUsd) : undefined,
           rpmLimit: Number(form.rpmLimit) || 120,
-          scopes: form.scopes,
+          scopes: form.both ? ["ai", "mail"] : [product],
         }),
       });
       const data = await res.json();
@@ -61,7 +59,7 @@ export function KeyManager({ initialKeys, models }: Props) {
 
       // Held in component state only — never persisted, never re-fetchable.
       setNewKey(data.key);
-      setForm({ name: "", allowedModels: [], spendCapUsd: "", rpmLimit: "120", scopes: ["ai"] });
+      setForm({ name: "", allowedModels: [], spendCapUsd: "", rpmLimit: "120", both: false });
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -76,7 +74,6 @@ export function KeyManager({ initialKeys, models }: Props) {
     }
     const res = await fetch(`/api/keys/${id}`, { method: "DELETE" });
     if (res.ok) {
-      setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, status: "revoked" } : k)));
       router.refresh();
     }
   }
@@ -113,7 +110,7 @@ export function KeyManager({ initialKeys, models }: Props) {
       )}
 
       <form onSubmit={createKey} className="card space-y-4">
-        <h2 className="font-medium">Create a key</h2>
+        <h2 className="font-medium">Create {product === "ai" ? "an AI" : "a Mail"} key</h2>
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
@@ -153,47 +150,13 @@ export function KeyManager({ initialKeys, models }: Props) {
           </div>
         </div>
 
-        <div>
-          <span className="label">Products</span>
-          <p className="pb-2 text-xs text-muted">
-            What this key may be used for. A mail-only key cannot spend credit on
-            inference, which makes it far safer to embed in a client app.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {[
-              { key: "ai", label: "AI" },
-              { key: "mail", label: "Mail" },
-            ].map((p) => {
-              const on = form.scopes.includes(p.key);
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() =>
-                    setForm({
-                      ...form,
-                      scopes: on
-                        ? form.scopes.filter((s) => s !== p.key)
-                        : [...form.scopes, p.key],
-                    })
-                  }
-                  className={`btn ${
-                    on
-                      ? "bg-accent text-white"
-                      : "border border-border text-zinc-200 hover:bg-zinc-800"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-          {form.scopes.length === 0 && (
-            <p className="pt-2 text-xs text-amber-400">Select at least one product.</p>
-          )}
-        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-indigo-500" checked={form.both}
+            onChange={(e) => setForm({ ...form, both: e.target.checked })} />
+          Allow this key to access both workspaces
+        </label>
 
-        <div>
+        {product === "ai" && <div>
           <span className="label">Restrict to models (optional)</span>
           <p className="pb-2 text-xs text-muted">
             Leave empty to allow every model. Useful when handing a key to a
@@ -223,14 +186,14 @@ export function KeyManager({ initialKeys, models }: Props) {
               );
             })}
           </div>
-        </div>
+        </div>}
 
         {error && <p className="text-sm text-red-400">{error}</p>}
 
         <button
           type="submit"
           className="btn-primary"
-          disabled={creating || form.scopes.length === 0}
+          disabled={creating}
         >
           {creating ? "Creating…" : "Create key"}
         </button>
@@ -254,7 +217,7 @@ export function KeyManager({ initialKeys, models }: Props) {
                 {(k.scopes ?? ["ai"]).map((sc) => (
                   <span key={sc} className="badge uppercase">{sc}</span>
                 ))}
-                {k.allowed_models.length > 0 && (
+                {product === "ai" && k.allowed_models.length > 0 && (
                   <span className="badge">{k.allowed_models.length} models</span>
                 )}
               </div>

@@ -75,7 +75,7 @@ export async function updateSession(request: NextRequest) {
   if (!user && pathname.startsWith("/dashboard")) {
     const loginUrl = new URL("/login", request.url);
     // Preserve intent so the user lands where they were headed after signing in.
-    loginUrl.searchParams.set("next", pathname);
+    loginUrl.searchParams.set("next", pathname + (searchParams.get("workspace") === "mail" ? "?workspace=mail" : ""));
     return NextResponse.redirect(loginUrl);
   }
 

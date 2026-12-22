@@ -1,6 +1,14 @@
 import { createClient } from "@/lib/supabase/server";
 import { MODELS } from "@serve/shared";
 
+export async function getMailPricing() {
+  const client = await createClient();
+  const { data } = await client.from("mail_pricing")
+    .select("price_per_1k, price_per_gb").eq("key", "transactional").maybeSingle();
+  if (!data) return "Mail pricing is temporarily unavailable.";
+  return `$${Number(data.price_per_1k)} per 1,000 messages + $${Number(data.price_per_gb)} per GB of message content.`;
+}
+
 /**
  * Model pricing for the web app, read from the `model_pricing` VIEW.
  *

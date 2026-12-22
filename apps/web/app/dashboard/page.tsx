@@ -16,12 +16,14 @@ export default async function OverviewPage() {
       .from("usage_events")
       .select("model_slug, input_tokens, output_tokens, billed_micro_usd, status_code, latency_ms, created_at")
       .eq("account_id", account.id)
+      .eq("product", "ai")
       .order("created_at", { ascending: false })
       .limit(8),
     supabase
       .from("api_keys")
       .select("id", { count: "exact", head: true })
       .eq("account_id", account.id)
+      .contains("scopes", ["ai"])
       .eq("status", "active"),
   ]);
 
@@ -43,13 +45,13 @@ export default async function OverviewPage() {
     { requests: 0, tokens: 0, spend: 0, errors: 0 },
   );
 
-  const hasTraffic = totals.requests > 0;
+  const hasTraffic = Boolean(recent?.length);
 
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold">Overview</h1>
-        <p className="pt-1 text-sm text-muted">Last 30 days</p>
+        <p className="pt-1 text-sm text-muted">Account totals across AI and Mail · Last 30 days</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-4">
@@ -77,7 +79,7 @@ export default async function OverviewPage() {
 
       {hasTraffic && (
         <section>
-          <h2 className="pb-3 text-sm font-medium text-muted">Recent requests</h2>
+          <h2 className="pb-3 text-sm font-medium text-muted">Recent AI requests</h2>
           <div className="overflow-hidden rounded-xl border border-border">
             <table className="w-full text-sm">
               <thead className="bg-zinc-900/60 text-left text-xs uppercase tracking-wide text-muted">

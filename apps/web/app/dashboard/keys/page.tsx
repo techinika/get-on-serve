@@ -4,10 +4,11 @@ import { getPricedModels } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
-export default async function KeysPage() {
+export default async function KeysPage({ searchParams }: { searchParams: Promise<{ workspace?: string }> }) {
+  const product = (await searchParams).workspace === "mail" ? "mail" : "ai";
   const account = (await getAccount())!;
   const supabase = await createClient();
-  const { models } = await getPricedModels();
+  const models = product === "ai" ? (await getPricedModels()).models : [];
 
   const { data: keys } = await supabase
     .from("api_keys")
@@ -15,6 +16,7 @@ export default async function KeysPage() {
       "id, name, key_prefix, key_last4, allowed_models, spend_cap_micro_usd, spent_micro_usd, rpm_limit, scopes, status, last_used_at, created_at",
     )
     .eq("account_id", account.id)
+    .contains("scopes", [product])
     .order("created_at", { ascending: false });
 
   return (
@@ -28,6 +30,8 @@ export default async function KeysPage() {
       </div>
 
       <KeyManager
+        key={product}
+        product={product}
         initialKeys={keys ?? []}
         models={models.map((m) => ({ slug: m.slug, displayName: m.displayName }))}
       />

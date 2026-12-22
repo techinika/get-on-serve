@@ -92,10 +92,9 @@ export default async function MailPage() {
         <div className="card border-amber-900/50 bg-amber-950/20">
           <h2 className="pb-1 font-medium text-amber-200">Mail is not enabled</h2>
           <p className="pb-4 text-sm text-muted">
-            You can add and verify domains now, but sending stays disabled until
-            the product is switched on.
+            Enable Mail to verify your sending domain and start sending.
           </p>
-          <Link href="/dashboard/settings" className="btn-secondary">
+          <Link href="/dashboard/settings?workspace=mail" className="btn-secondary">
             Enable in settings
           </Link>
         </div>
@@ -117,13 +116,12 @@ export default async function MailPage() {
         </div>
       )}
 
-      <MailIdentities initial={identities} />
+      {enabled && <MailIdentities initial={identities} />}
 
       <section className="card">
         <h2 className="pb-2 font-medium">Sending</h2>
         <p className="pb-3 text-sm text-muted">
-          Use an API key scoped to Mail. A mail-only key cannot spend credit on
-          inference, which makes it far safer to embed in a client application.
+          <Link href="/dashboard/keys?workspace=mail" className="underline">Create a Mail key</Link> and use it from your server.
         </p>
         <pre className="overflow-x-auto rounded-lg border border-border bg-bg p-3 text-xs">
           <code>{`curl ${process.env.NEXT_PUBLIC_GATEWAY_URL ?? ""}/v1/emails \\
@@ -137,7 +135,7 @@ export default async function MailPage() {
   }'`}</code>
         </pre>
         <Link
-          href="/docs#mail"
+          href="/docs/mail"
           className="inline-block pt-3 text-xs text-muted underline hover:text-zinc-100"
         >
           Mail API reference

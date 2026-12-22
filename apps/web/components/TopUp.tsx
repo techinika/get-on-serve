@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 const PRESETS = [5, 10, 25, 50, 100];
 
@@ -11,6 +12,7 @@ const PRESETS = [5, 10, 25, 50, 100];
  * amount charged is the credit received.
  */
 export function TopUp() {
+  const workspace = useSearchParams().get("workspace");
   const [amount, setAmount] = useState(10);
   const [custom, setCustom] = useState("");
   const [loading, setLoading] = useState(false);
@@ -26,7 +28,7 @@ export function TopUp() {
       const res = await fetch("/api/billing/topup", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ amountUsd: effective }),
+        body: JSON.stringify({ amountUsd: effective, workspace }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not start checkout");

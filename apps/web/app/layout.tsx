@@ -26,10 +26,9 @@ import "./globals.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-const TITLE = "Serve — Every major AI model, one API key";
+const TITLE = "Serve — AI and transactional email APIs";
 const DESCRIPTION =
-  "Claude, Llama, Mistral and Command behind a single OpenAI-compatible endpoint. " +
-  "No cloud account, no IAM, no quota requests. Prepaid credit in USD.";
+  "Call AI models through an OpenAI-compatible API and send transactional email from your domain. Manage both with one prepaid USD balance.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -41,6 +40,7 @@ export const metadata: Metadata = {
   applicationName: "Serve",
   keywords: [
     "AI API",
+    "transactional email API",
     "LLM API",
     "OpenAI compatible API",
     "Claude API",
@@ -62,8 +62,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: TITLE,
-    description:
-      "Every major AI model behind one API key. No cloud account. Pay as you go in USD.",
+    description: DESCRIPTION,
     images: ["/brand/og.svg"],
   },
   robots: { index: true, follow: true },

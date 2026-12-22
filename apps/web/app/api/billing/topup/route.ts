@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  let body: { amountUsd?: number };
+  let body: { amountUsd?: number; workspace?: string };
   try {
     body = await request.json();
   } catch {
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       merchantReference,
       amount: chargeAmount,
       description: `Serve credit $${chargeAmount.toFixed(2)}`,
-      callbackUrl: `${siteUrl}/dashboard/billing/return`,
+      callbackUrl: `${siteUrl}/dashboard/billing/return${body.workspace === "mail" ? "?workspace=mail" : ""}`,
       email: account.user.email ?? "",
     });
 

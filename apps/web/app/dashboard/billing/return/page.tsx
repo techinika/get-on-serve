@@ -22,9 +22,10 @@ export const dynamic = "force-dynamic";
 export default async function BillingReturnPage({
   searchParams,
 }: {
-  searchParams: Promise<{ OrderTrackingId?: string; OrderMerchantReference?: string }>;
+  searchParams: Promise<{ OrderTrackingId?: string; OrderMerchantReference?: string; workspace?: string }>;
 }) {
   const params = await searchParams;
+  const mail = params.workspace === "mail";
   const account = await getAccount();
 
   const orderTrackingId = params.OrderTrackingId;
@@ -91,8 +92,8 @@ export default async function BillingReturnPage({
       )}
 
       <div className="flex justify-center gap-2 pt-8">
-        <Link href="/dashboard/billing" className="btn-secondary">Back to billing</Link>
-        <Link href="/dashboard/playground" className="btn-primary">Start building</Link>
+        <Link href={mail ? "/dashboard/billing?workspace=mail" : "/dashboard/billing"} className="btn-secondary">Back to billing</Link>
+        <Link href={mail ? "/dashboard/mail" : "/dashboard/playground"} className="btn-primary">Start building</Link>
       </div>
     </div>
   );
