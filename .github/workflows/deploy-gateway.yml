@@ -120,6 +120,21 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --allow-build=esbuild --allow-build=workerd --allow-build=sharp
 
+      # Resolves the CACHE namespace by name and patches its id into
+      # wrangler.toml, creating the namespace on first run. Keeps a literal id
+      # out of the committed config — without this the deploy fails at the API
+      # with "KV namespace 'REPLACE_WITH...' is not valid [code: 10042]".
+      - name: Ensure KV namespace
+        run: |
+          if [[ "${{ github.event.inputs.environment }}" == "staging" ]]; then
+            bash scripts/ensure-kv.sh --env staging
+          else
+            bash scripts/ensure-kv.sh
+          fi
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       - name: Deploy worker
         uses: cloudflare/wrangler-action@v3
         with:

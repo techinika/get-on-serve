@@ -3,7 +3,7 @@
   <title>Serve</title>
   <!--
     Three upstream model routes converging into one endpoint — a picture of what
-    Serve does: many Bedrock models behind a single API.
+    Serve does: many models behind a single API.
 
     Geometry notes:
       * Sources sit at y = 9, 16, 23, symmetric about the convergence at y = 16.

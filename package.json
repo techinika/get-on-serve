@@ -12,13 +12,14 @@
     "check:models": "bash scripts/check-models.sh",
     "register:ipn": "bash scripts/register-ipn.sh",
     "secrets:push": "bash scripts/push-worker-secrets.sh",
+    "kv:ensure": "bash scripts/ensure-kv.sh",
     "gateway:status": "bash scripts/gateway-status.sh",
     "dev:web": "pnpm --filter @serve/web dev",
     "dev:gateway": "pnpm --filter @serve/gateway dev",
     "build": "pnpm --filter @serve/web build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @serve/gateway test",
-    "deploy:gateway": "pnpm --filter @serve/gateway deploy"
+    "deploy:gateway": "bash scripts/ensure-kv.sh && pnpm --filter @serve/gateway deploy"
   },
   "devDependencies": {
     "typescript": "^5.7.3"

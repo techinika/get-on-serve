@@ -6,48 +6,64 @@ import "./globals.css";
  * app/apple-icon.svg are picked up automatically and emitted with the right
  * <link> tags, so there is nothing to declare here for them.
  *
+ * POSITIONING: user-facing copy deliberately does not lead with "Amazon
+ * Bedrock". The upstream provider is an implementation detail, and naming it
+ * implies the reader needs AWS knowledge — which is precisely the friction this
+ * product removes. The provider is still disclosed accurately in the footer and
+ * throughout the README; it is simply not the headline.
+ *
+ * "Bedrock" is retained in `keywords` because it has real search value and
+ * keywords are invisible to readers.
+ *
  * NOTE ON THE SOCIAL CARD: public/brand/og.svg is referenced below, but several
  * scrapers (notably Twitter/X and some Slack configurations) will not render
  * SVG og:image. Rasterise it to a 1200x630 PNG before launch:
  *
  *   chromium --headless --screenshot=og.png --window-size=1200,630 og.svg
  *
- * then point `openGraph.images` at /brand/og.png. Left as SVG for now so the
- * source of truth stays editable and version-controlled as text.
+ * then point `openGraph.images` at /brand/og.png.
  */
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
+const TITLE = "Serve — Every major AI model, one API key";
+const DESCRIPTION =
+  "Claude, Llama, Mistral and Command behind a single OpenAI-compatible endpoint. " +
+  "No cloud account, no IAM, no quota requests. Prepaid credit in USD.";
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Serve — One API for every Bedrock model",
+    default: TITLE,
     template: "%s · Serve",
   },
-  description:
-    "OpenAI-compatible API for Amazon Bedrock. Claude, Llama, Mistral and Command behind one key. Prepaid credit in USD, no AWS account needed.",
+  description: DESCRIPTION,
   applicationName: "Serve",
   keywords: [
-    "Amazon Bedrock API",
-    "OpenAI compatible",
+    "AI API",
+    "LLM API",
+    "OpenAI compatible API",
     "Claude API",
+    "Llama API",
+    "Mistral API",
     "LLM gateway",
+    "Amazon Bedrock API",
     "AI API Kenya",
+    "AI API Africa",
   ],
   openGraph: {
     type: "website",
     siteName: "Serve",
     url: siteUrl,
-    title: "Serve — One API for every Bedrock model",
-    description:
-      "OpenAI-compatible API for Amazon Bedrock. No AWS account, no IAM, no setup. Pay as you go in USD.",
+    title: TITLE,
+    description: DESCRIPTION,
     images: [{ url: "/brand/og.svg", width: 1200, height: 630, alt: "Serve" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Serve — One API for every Bedrock model",
+    title: TITLE,
     description:
-      "OpenAI-compatible API for Amazon Bedrock. Pay as you go in USD.",
+      "Every major AI model behind one API key. No cloud account. Pay as you go in USD.",
     images: ["/brand/og.svg"],
   },
   robots: { index: true, follow: true },

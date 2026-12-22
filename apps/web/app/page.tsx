@@ -3,18 +3,25 @@ import { TaskRecommender } from "@/components/TaskRecommender";
 import { CodeSample } from "@/components/CodeSample";
 import { Logo } from "@/components/Logo";
 import { getPricedModels } from "@/lib/pricing";
+import { getUser } from "@/lib/supabase/server";
 
 /**
  * Landing page.
  *
- * Revalidated rather than fully static: prices come from the database, so a
- * price change should reach the page without a redeploy, but it must not cost a
- * query on every visit.
+ * Dynamic rather than revalidated: the header shows a Dashboard link to
+ * signed-in visitors, which means reading cookies, and a cached render would
+ * serve one visitor's auth state to everyone. Prices still come from the
+ * database on each render — one indexed read against a 24-row view.
  */
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const { models, degraded } = await getPricedModels();
+  const [{ models, degraded }, user] = await Promise.all([
+    getPricedModels(),
+    // Signed-in visitors previously saw an identical page to signed-out ones,
+    // so a successful sign-in that landed here looked like nothing happened.
+    getUser().catch(() => null),
+  ]);
 
   const featured = models.filter((m) => m.modality === "text").slice(0, 6);
   const extras = models.length - featured.length;
@@ -26,23 +33,31 @@ export default async function HomePage() {
         <nav className="flex items-center gap-6 text-sm text-muted">
           <Link href="/#models" className="hover:text-zinc-100">Models</Link>
           <Link href="/#pricing" className="hover:text-zinc-100">Pricing</Link>
-          <Link href="/login" className="btn-primary">Get an API key</Link>
+          {user ? (
+            <Link href="/dashboard" className="btn-primary">Dashboard</Link>
+          ) : (
+            <Link href="/login" className="btn-primary">Get an API key</Link>
+          )}
         </nav>
       </header>
 
       <section className="pb-16">
         <h1 className="max-w-3xl text-5xl font-semibold leading-[1.1] tracking-tight">
-          Every Amazon Bedrock model.
+          Every major AI model.
           <br />
-          <span className="text-muted">One API key. No AWS account.</span>
+          <span className="text-muted">One API key. No accounts to set up.</span>
         </h1>
         <p className="mt-6 max-w-2xl text-lg text-muted">
-          Claude, Nova, Llama and Mistral behind a single OpenAI-compatible
-          endpoint. Change one line of code and you are running on Bedrock —
-          no IAM roles, no region setup, no capacity requests.
+          Claude, Llama, Mistral and Command behind a single OpenAI-compatible
+          endpoint. Pick whichever model suits the job and switch whenever you
+          like — same key, same request shape, one bill.
         </p>
         <div className="mt-8 flex flex-wrap items-center gap-3">
-          <Link href="/login" className="btn-primary">Start with $0.25 free</Link>
+          {user ? (
+            <Link href="/dashboard" className="btn-primary">Go to dashboard</Link>
+          ) : (
+            <Link href="/login" className="btn-primary">Start with $0.25 free</Link>
+          )}
           <Link href="/#quickstart" className="btn-secondary">See the 3-line setup</Link>
         </div>
       </section>
@@ -59,8 +74,9 @@ export default async function HomePage() {
       <section id="quickstart" className="pb-20">
         <h2 className="pb-1 text-xl font-semibold">Drop-in compatible</h2>
         <p className="pb-5 text-sm text-muted">
-          Works with the official OpenAI SDKs, LangChain, the Vercel AI SDK, Cursor
-          and anything else that speaks the OpenAI protocol.
+          Change one line — the base URL. Works with the official OpenAI SDKs,
+          LangChain, the Vercel AI SDK, Cursor and anything else that speaks the
+          OpenAI protocol.
         </p>
         <CodeSample />
       </section>
@@ -68,7 +84,8 @@ export default async function HomePage() {
       <section id="models" className="pb-20">
         <h2 className="pb-1 text-xl font-semibold">Models &amp; pricing</h2>
         <p className="pb-5 text-sm text-muted">
-          USD per million tokens. Billed from your prepaid credit — no
+          Every model here is reachable with the same key and the same request
+          shape. USD per million tokens, billed from prepaid credit — no
           subscription, no minimum spend.
         </p>
 
@@ -120,11 +137,15 @@ export default async function HomePage() {
         )}
       </section>
 
-      <section id="pricing" className="grid gap-4 pb-20 sm:grid-cols-3">
+      <section id="pricing" className="grid gap-4 pb-20 sm:grid-cols-2">
         {[
           {
-            title: "Prepaid credits in USD",
-            body: "Top up with M-Pesa or card via Pesapal. Your balance is held in USD, so what you are charged never drifts with exchange rates.",
+            title: "No accounts to set up",
+            body: "No cloud console, no IAM roles, no quota requests, no waiting for model access. Sign up, take a key, make a request.",
+          },
+          {
+            title: "Prepaid credit in USD",
+            body: "Top up by card or mobile money. Your balance is held in USD, so what you pay is exactly what you are credited.",
           },
           {
             title: "Free cache hits",
@@ -133,6 +154,10 @@ export default async function HomePage() {
           {
             title: "Automatic failover",
             body: "Pass a fallbacks list and we reroute around throttling and capacity errors before your request ever fails.",
+          },
+          {
+            title: "Switch models in one line",
+            body: "Every model takes the same request shape, so comparing a cheap model against a frontier one is a one-word change.",
           },
         ].map((f) => (
           <div key={f.title} className="card">
@@ -144,9 +169,10 @@ export default async function HomePage() {
 
       <footer className="border-t border-border pt-8 text-xs text-muted">
         <p>
-          Serve is an independent service built on Amazon Bedrock. Not
-          affiliated with or endorsed by Amazon Web Services, Anthropic, Meta or
-          Mistral AI.
+          Serve is an independent service and is not affiliated with or endorsed
+          by Anthropic, Meta, Mistral AI, Cohere or Amazon Web Services. Models
+          are served via Amazon Bedrock. All trademarks belong to their
+          respective owners.
         </p>
       </footer>
     </main>

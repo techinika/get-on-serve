@@ -22,8 +22,12 @@ AWS_REGION = "eu-west-1"
 # Floor charge per request in micro-USD, so sub-cent calls still earn revenue.
 
 # ---------------------------------------------------------------------------
-# KV: API key auth cache, model catalog cache, opt-in response cache.
-# Create with: wrangler kv namespace create CACHE
+# KV: model catalog cache and the opt-in response cache.
+#
+# The id below is resolved automatically — run `pnpm kv:ensure` (or just
+# `pnpm deploy:gateway`, which calls it) and the namespace is looked up by name,
+# created if missing, and the id patched in. Wrangler offers no way to
+# reference a namespace by name, so the id has to be literal here.
 # ---------------------------------------------------------------------------
 [[kv_namespaces]]
 binding = "CACHE"
