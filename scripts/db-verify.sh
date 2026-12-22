@@ -54,7 +54,7 @@ select markup, min_billable_micro_usd, signup_grant_micro_usd
 \echo ''
 \echo '--- live cost calculation (1000 in / 500 out on Sonnet) ---'
 select upstream_micro_usd, billed_micro_usd, markup_applied
-  from public.calc_request_cost('claude-3-5-sonnet', 1000, 500);
+  from public.calc_request_cost('claude-sonnet-4-5', 1000, 500);
 
 \echo ''
 \echo '--- retail price view ---'

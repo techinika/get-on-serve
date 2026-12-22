@@ -12,11 +12,15 @@ enabled = true
 [vars]
 ENVIRONMENT = "production"
 # Not a secret, so it lives here rather than in `wrangler secret`.
-# eu-west-1 (Ireland) has broad Bedrock coverage and is the same region as the
-# Supabase project, which keeps the authorise/meter round trips short. Every
-# model in the catalog is prefix-free, so no geo-locked inference profile ties
-# us to a US region. Confirm with `pnpm check:models` before relying on it.
-AWS_REGION = "eu-west-1"
+#
+# us-east-1 is required, not preferred: every current model (Claude 4.x, Nova,
+# Llama 4, DeepSeek-R1) is reachable only through a `us.` cross-region inference
+# profile, and those do not resolve outside the US. It also has the broadest and
+# earliest model availability of any Bedrock region.
+#
+# The worker runs at the edge worldwide, so this only affects the hop from
+# Cloudflare to Bedrock. Confirm availability with `pnpm check:models`.
+AWS_REGION = "us-east-1"
 # Markup over raw Bedrock cost. 1.20 = +20%.
 # Pricing policy lives in the pricing_config table, not here.
 # Floor charge per request in micro-USD, so sub-cent calls still earn revenue.
@@ -63,7 +67,7 @@ workers_dev = true
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
-AWS_REGION = "eu-west-1"
+AWS_REGION = "us-east-1"
 # Pricing policy lives in the pricing_config table, not here.
 
 [[env.staging.kv_namespaces]]

@@ -100,7 +100,7 @@ client = OpenAI(
 )
 
 response = client.chat.completions.create(
-    model="claude-3-5-haiku",
+    model="claude-haiku-4-5",
     messages=[{"role": "user", "content": "Hello"}],
 )
 print(response.choices[0].message.content)`}</Code>
@@ -136,7 +136,7 @@ print(response.choices[0].message.content)`}</Code>
   -H "Authorization: Bearer sk_live_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "claude-3-5-sonnet",
+    "model": "claude-sonnet-4-5",
     "messages": [{"role": "user", "content": "Write a haiku"}],
     "max_tokens": 100
   }'`}</Code>
@@ -149,7 +149,7 @@ print(response.choices[0].message.content)`}</Code>
           carrying token counts.
         </p>
         <Code>{`const stream = await client.chat.completions.create({
-  model: "claude-3-5-haiku",
+  model: "claude-haiku-4-5",
   messages: [{ role: "user", content: "Count to ten" }],
   stream: true,
   stream_options: { include_usage: true },
@@ -167,7 +167,7 @@ for await (const chunk of stream) {
           <code>tools</code> capability in <code>/v1/models</code>.
         </p>
         <Code>{`{
-  "model": "claude-3-5-sonnet",
+  "model": "claude-sonnet-4-5",
   "messages": [{"role": "user", "content": "Weather in Nairobi?"}],
   "tools": [{
     "type": "function",
@@ -190,7 +190,7 @@ for await (const chunk of stream) {
           bytes first.
         </p>
         <Code>{`{
-  "model": "claude-3-haiku",
+  "model": "nova-micro",
   "messages": [{
     "role": "user",
     "content": [
@@ -242,8 +242,8 @@ for await (const chunk of stream) {
           replayed against every model.
         </p>
         <Code>{`{
-  "model": "claude-3-5-sonnet",
-  "fallbacks": ["claude-3-5-haiku", "mistral-large-2"],
+  "model": "claude-sonnet-4-5",
+  "fallbacks": ["claude-haiku-4-5", "mistral-large-2"],
   "messages": [...]
 }`}</Code>
         <p>
@@ -260,7 +260,7 @@ for await (const chunk of stream) {
           edge. A hit is billed at zero — it never reaches the model, so the
           whole saving is passed on. Only exact matches are served.
         </p>
-        <Code>{`{"model": "claude-3-5-haiku", "messages": [...], "cache": true}`}</Code>
+        <Code>{`{"model": "claude-haiku-4-5", "messages": [...], "cache": true}`}</Code>
         <p>
           <strong className="text-zinc-200">Prompt caching.</strong> Enabled per
           account, applied automatically to long system prompts on supported

@@ -28,7 +28,7 @@ begin
   select id into v_acct from public.accounts
    where owner_id = '11111111-1111-1111-1111-111111111111';
 
-  r := public.gw_authorize_request('deadbeef', 'claude-3-5-sonnet', 1024, 500);
+  r := public.gw_authorize_request('deadbeef', 'claude-sonnet-4-5', 1024, 500);
   perform assert_eq('tpm limit returned', (r->>'tpm_limit')::int > 0, true);
   perform assert_eq('prompt cache flag returned', (r->>'prompt_cache')::boolean, true);
   perform assert_eq('model advertises cache support',
@@ -42,7 +42,7 @@ begin
      set guardrail_id = 'gr-test123', guardrail_version = '1', guardrail_enabled = true
    where id = true;
 
-  r := public.gw_authorize_request('deadbeef', 'claude-3-5-sonnet', 1024, 500);
+  r := public.gw_authorize_request('deadbeef', 'claude-sonnet-4-5', 1024, 500);
   perform assert_eq('guardrail returned once enabled', r->'guardrail'->>'id', 'gr-test123');
   perform assert_eq('guardrail version returned', r->'guardrail'->>'version', '1');
 
@@ -52,7 +52,7 @@ begin
      set byo_aws_access_key_id = 'AKIAIOSFODNN7EXAMPLE',
          byo_aws_secret_key = 'secret', byo_aws_region = 'eu-west-1'
    where id = v_acct;
-  r := public.gw_authorize_request('deadbeef', 'claude-3-5-sonnet', 1024, 500);
+  r := public.gw_authorize_request('deadbeef', 'claude-sonnet-4-5', 1024, 500);
   perform assert_eq('guardrail skipped for BYO-key', r->>'guardrail', null);
   perform assert_eq('byo credentials returned', r->>'byo_access_key_id', 'AKIAIOSFODNN7EXAMPLE');
 
@@ -62,7 +62,7 @@ begin
 
   -- Account-level opt-out must reach the gateway.
   update public.accounts set prompt_cache_enabled = false where id = v_acct;
-  r := public.gw_authorize_request('deadbeef', 'claude-3-5-sonnet', 1024, 500);
+  r := public.gw_authorize_request('deadbeef', 'claude-sonnet-4-5', 1024, 500);
   perform assert_eq('cache opt-out propagates', (r->>'prompt_cache')::boolean, false);
   update public.accounts set prompt_cache_enabled = true where id = v_acct;
 end $$;
@@ -73,7 +73,7 @@ do $$
 declare r jsonb;
 begin
   update public.api_keys set tpm_limit = 50000 where key_hash = 'deadbeef';
-  r := public.gw_authorize_request('deadbeef', 'claude-3-5-sonnet', 100, 10);
+  r := public.gw_authorize_request('deadbeef', 'claude-sonnet-4-5', 100, 10);
   perform assert_eq('custom tpm limit returned', (r->>'tpm_limit')::int, 50000);
   update public.api_keys set tpm_limit = 200000 where key_hash = 'deadbeef';
 end $$;

@@ -40,28 +40,28 @@ do $$
 declare c record;
 begin
   -- Sonnet at 3.00 in / 15.00 out: 1000*3 + 500*15 = 10500 micro-USD upstream.
-  select * into c from public.calc_request_cost('claude-3-5-sonnet', 1000, 500);
+  select * into c from public.calc_request_cost('claude-sonnet-4-5', 1000, 500);
   perform assert_eq('upstream exact', c.upstream_micro_usd, 10500::bigint);
   -- 20% markup -> 12600.
   perform assert_eq('markup applied', c.billed_micro_usd, 12600::bigint);
   perform assert_eq('markup recorded', c.markup_applied, 1.20::numeric);
 
   -- A tiny Nova Micro call must hit the floor, not round to zero.
-  select * into c from public.calc_request_cost('claude-3-haiku', 10, 5);
+  select * into c from public.calc_request_cost('nova-micro', 10, 5);
   perform assert_eq('floor enforced on tiny request', c.billed_micro_usd, 1000::bigint);
 
   -- Anthropic models carry prompt-cache pricing (read = 0.1x input), so a cache
   -- read on a 3.00/1M model bills at 0.30/1M.
-  select * into c from public.calc_request_cost('claude-3-5-sonnet', 0, 0, 1000, 0);
+  select * into c from public.calc_request_cost('claude-sonnet-4-5', 0, 0, 1000, 0);
   perform assert_eq('cache read billed at cache rate', c.upstream_micro_usd, 300::bigint);
 
   -- A cache WRITE costs MORE than plain input (1.25x), which is why the gateway
   -- refuses to cache short prefixes.
-  select * into c from public.calc_request_cost('claude-3-5-sonnet', 0, 0, 0, 1000);
+  select * into c from public.calc_request_cost('claude-sonnet-4-5', 0, 0, 0, 1000);
   perform assert_eq('cache write costs a premium', c.upstream_micro_usd, 3750::bigint);
 
   -- A cache hit never touched Bedrock, so it is free.
-  select * into c from public.calc_request_cost('claude-3-5-sonnet', 1000, 500, 0, 0, true);
+  select * into c from public.calc_request_cost('claude-sonnet-4-5', 1000, 500, 0, 0, true);
   perform assert_eq('cache hit is free', c.billed_micro_usd, 0::bigint);
   perform assert_eq('cache hit source tagged', c.billed_source, 'cache_hit');
 
@@ -77,7 +77,7 @@ do $$
 declare c record;
 begin
   update public.pricing_config set markup = 1.50 where id = true;
-  select * into c from public.calc_request_cost('claude-3-5-sonnet', 1000, 500);
+  select * into c from public.calc_request_cost('claude-sonnet-4-5', 1000, 500);
   perform assert_eq('new markup applied immediately', c.billed_micro_usd, 15750::bigint);
   update public.pricing_config set markup = 1.20 where id = true;
 end $$;
@@ -93,7 +93,7 @@ begin
   select id into v_key from public.api_keys where key_hash = 'deadbeef';
 
   r := public.gw_record_usage(
-    v_acct, v_key, 'claude-3-5-sonnet', 'chat.completions',
+    v_acct, v_key, 'claude-sonnet-4-5', 'chat.completions',
     1000, 500, 0, 0, 1200, 300, 200, null, true, false, 'req-001'
   );
   perform assert_eq('billed computed by db', (r->>'billed_micro_usd')::bigint, 12600::bigint);
@@ -101,7 +101,7 @@ begin
 
   -- Replaying the same request id must not charge twice.
   r := public.gw_record_usage(
-    v_acct, v_key, 'claude-3-5-sonnet', 'chat.completions',
+    v_acct, v_key, 'claude-sonnet-4-5', 'chat.completions',
     1000, 500, 0, 0, 1200, 300, 200, null, true, false, 'req-001'
   );
   perform assert_eq('duplicate detected', (r->>'duplicate')::boolean, true);
@@ -112,7 +112,7 @@ begin
 
   -- Failed upstream calls are logged but never billed.
   r := public.gw_record_usage(
-    v_acct, v_key, 'claude-3-5-sonnet', 'chat.completions',
+    v_acct, v_key, 'claude-sonnet-4-5', 'chat.completions',
     0, 0, 0, 0, 80, null, 429, 'ThrottlingException', false, false, 'req-002'
   );
   perform assert_eq('error not billed', (r->>'billed_micro_usd')::bigint, 0::bigint);
@@ -143,52 +143,66 @@ begin
   select id into v_acct from public.accounts
    where owner_id = '11111111-1111-1111-1111-111111111111';
 
-  r := public.gw_authorize_request('deadbeef', 'claude-3-5-sonnet', 1024, 500);
+  r := public.gw_authorize_request('deadbeef', 'claude-sonnet-4-5', 1024, 500);
   perform assert_eq('valid key authorised', (r->>'ok')::boolean, true);
   perform assert_eq('bedrock id resolved', r->'model'->>'bedrock_id',
-                    'anthropic.claude-3-5-sonnet-20241022-v2:0');
+                    'us.anthropic.claude-sonnet-4-5-20250929-v1:0');
   perform assert_eq('balance returned live', (r->>'balance_micro_usd')::bigint,
                     (250000 - 12600)::bigint);
 
-  r := public.gw_authorize_request('wronghash', 'claude-3-5-sonnet', 100, 10);
+  r := public.gw_authorize_request('wronghash', 'claude-sonnet-4-5', 100, 10);
   perform assert_eq('bad key rejected', r->>'reason', 'invalid_key');
 
   r := public.gw_authorize_request('deadbeef', 'no-such-model', 100, 10);
   perform assert_eq('unknown model rejected', r->>'reason', 'model_not_found');
 
   -- Allowlist enforcement.
-  update public.api_keys set allowed_models = '{claude-3-haiku}' where key_hash = 'deadbeef';
-  r := public.gw_authorize_request('deadbeef', 'claude-3-5-sonnet', 100, 10);
+  update public.api_keys set allowed_models = '{nova-micro}' where key_hash = 'deadbeef';
+  r := public.gw_authorize_request('deadbeef', 'claude-sonnet-4-5', 100, 10);
   perform assert_eq('model outside allowlist rejected', r->>'reason', 'model_not_allowed');
-  r := public.gw_authorize_request('deadbeef', 'claude-3-haiku', 100, 10);
+  r := public.gw_authorize_request('deadbeef', 'nova-micro', 100, 10);
   perform assert_eq('model inside allowlist allowed', (r->>'ok')::boolean, true);
   update public.api_keys set allowed_models = '{}' where key_hash = 'deadbeef';
 
   -- Spend cap.
   update public.api_keys set spend_cap_micro_usd = 1000 where key_hash = 'deadbeef';
-  r := public.gw_authorize_request('deadbeef', 'claude-3-haiku', 100, 10);
+  r := public.gw_authorize_request('deadbeef', 'nova-micro', 100, 10);
   perform assert_eq('spend cap enforced', r->>'reason', 'spend_cap_reached');
   update public.api_keys set spend_cap_micro_usd = null where key_hash = 'deadbeef';
 
   -- Drained balance must refuse an expensive request...
   update public.accounts set balance_micro_usd = 0 where id = v_acct;
-  r := public.gw_authorize_request('deadbeef', 'claude-3-opus', 32000, 1000);
+  r := public.gw_authorize_request('deadbeef', 'claude-opus-4-1', 32000, 1000);
   perform assert_eq('drained balance refused', r->>'reason', 'insufficient_credit');
 
   -- ...and a suspended account must be refused regardless of balance.
   update public.accounts set balance_micro_usd = 250000, status = 'suspended' where id = v_acct;
-  r := public.gw_authorize_request('deadbeef', 'claude-3-haiku', 100, 10);
+  r := public.gw_authorize_request('deadbeef', 'nova-micro', 100, 10);
   perform assert_eq('suspended account refused', r->>'reason', 'account_suspended');
   update public.accounts set status = 'active' where id = v_acct;
 
-  -- Profile-only models are seeded but disabled, so they must be refused the
-  -- same way an unknown model is — a `us.`-prefixed id would fail upstream
-  -- anyway in a non-US region.
-  r := public.gw_authorize_request('deadbeef', 'claude-sonnet-4-5', 100, 10);
-  perform assert_eq('disabled profile-only model rejected', r->>'reason', 'model_not_found');
+  -- A disabled model must be refused exactly like an unknown one. Toggled here
+  -- rather than relying on catalog state, so the assertion survives future
+  -- reseeds.
+  update public.models set enabled = false where slug = 'nova-micro';
+  r := public.gw_authorize_request('deadbeef', 'nova-micro', 100, 10);
+  perform assert_eq('disabled model rejected', r->>'reason', 'model_not_found');
+  update public.models set enabled = true where slug = 'nova-micro';
+
+  -- Deprecated models, by contrast, MUST keep working. That is the whole point
+  -- of deprecating rather than deleting: a customer with a hardcoded slug keeps
+  -- running while new integrations never see it.
+  update public.models set deprecated = true where slug = 'nova-micro';
+  r := public.gw_authorize_request('deadbeef', 'nova-micro', 100, 10);
+  perform assert_eq('deprecated model still resolves', (r->>'ok')::boolean, true);
+
+  -- ...but it must be absent from the public catalog.
+  perform assert_eq('deprecated model hidden from listing',
+    (select count(*) from public.model_pricing where slug = 'nova-micro'), 0::bigint);
+  update public.models set deprecated = false where slug = 'nova-micro';
 
   -- Session-authenticated playground path: no key hash, account id instead.
-  r := public.gw_authorize_request(null, 'claude-3-haiku', 100, 10, v_acct);
+  r := public.gw_authorize_request(null, 'nova-micro', 100, 10, v_acct);
   perform assert_eq('playground path authorised', (r->>'ok')::boolean, true);
   perform assert_eq('playground has no key id', r->>'key_id', null);
   perform assert_eq('playground rate limit tighter', (r->>'rpm_limit')::int, 30);
@@ -235,7 +249,7 @@ end $$;
 do $$
 declare v_in numeric; v_cols int;
 begin
-  select input_per_1m into v_in from public.model_pricing where slug = 'claude-3-5-sonnet';
+  select input_per_1m into v_in from public.model_pricing where slug = 'claude-sonnet-4-5';
   perform assert_eq('retail price includes markup', v_in, 3.600000::numeric);
 
   select count(*) into v_cols from information_schema.columns

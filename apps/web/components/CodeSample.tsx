@@ -19,7 +19,7 @@ client = OpenAI(
 )
 
 response = client.chat.completions.create(
-    model="claude-3-5-haiku",
+    model="claude-haiku-4-5",
     messages=[{"role": "user", "content": "Explain yourself in one line."}],
 )
 print(response.choices[0].message.content)`,
@@ -35,7 +35,7 @@ const client = new OpenAI({
 });
 
 const stream = await client.chat.completions.create({
-  model: "claude-3-5-haiku",
+  model: "claude-haiku-4-5",
   messages: [{ role: "user", content: "Explain yourself in one line." }],
   stream: true,
 });
@@ -51,9 +51,9 @@ for await (const chunk of stream) {
   -H "Authorization: Bearer sk_live_your_key_here" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "claude-3-5-haiku",
+    "model": "claude-haiku-4-5",
     "messages": [{"role": "user", "content": "Explain yourself in one line."}],
-    "fallbacks": ["claude-3-haiku"],
+    "fallbacks": ["nova-micro"],
     "cache": true
   }'`,
   },

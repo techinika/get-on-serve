@@ -17,11 +17,11 @@ function check(name: string, cond: boolean, detail?: unknown) {
   else { console.log(`  FAIL  ${name}`, JSON.stringify(detail) ?? ""); failures++; }
 }
 
-// Reference models for the arithmetic assertions below. Sonnet is 3.00/15.00
-// per 1M and Haiku-3 is 0.25/1.25, matching the figures asserted in the SQL
-// suite so the two implementations stay in lockstep.
-const sonnet = getModel("claude-3-5-sonnet")!;
-const cheap = getModel("claude-3-haiku")!;
+// Reference models for the arithmetic below. Sonnet 4.5 is 3.00/15.00 per 1M
+// and Nova Micro is 0.035/0.14, matching the figures asserted in the SQL suite
+// so the two implementations stay in lockstep.
+const sonnet = getModel("claude-sonnet-4-5")!;
+const cheap = getModel("nova-micro")!;
 
 console.log("\n-- pricing --");
 {
@@ -42,10 +42,14 @@ console.log("\n-- pricing --");
   check("minimum billable enforced", tiny.billedMicroUsd === 1000, tiny);
   check("floor beats raw cost", tiny.marginMicroUsd > 0, tiny);
 
-  // No prompt-cache pricing on this model, so cache reads must fall back to the
-  // standard input rate (3.00/1M) rather than silently costing nothing.
-  const cached = upstreamCost({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 1000 }, sonnet);
-  check("cache reads fall back to input rate", cached === 3000, cached);
+  // Sonnet 4.5 has prompt-cache pricing: read = 0.1x input, write = 1.25x.
+  // These mirror the SQL suite exactly, so a divergence between the TypeScript
+  // estimator and the database billing authority fails one of the two.
+  const cacheRead = upstreamCost({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 1000 }, sonnet);
+  check("cache read billed at cache rate", cacheRead === 300, cacheRead);
+
+  const cacheWrite = upstreamCost({ inputTokens: 0, outputTokens: 0, cacheWriteTokens: 1000 }, sonnet);
+  check("cache write costs a premium", cacheWrite === 3750, cacheWrite);
 
   const retail = retailCard(sonnet, { markup: 1.2, minBillableMicroUsd: 1000 });
   check("retail input price", retail.inputPer1M === 3.6, retail);
@@ -82,7 +86,7 @@ console.log("\n-- recommender --");
 console.log("\n-- openai -> converse --");
 {
   const req: ChatCompletionRequest = {
-    model: "claude-3-5-sonnet",
+    model: "claude-sonnet-4-5",
     messages: [
       { role: "system", content: "You are terse." },
       { role: "user", content: "Hello" },
@@ -140,7 +144,9 @@ console.log("\n-- openai -> converse --");
     toConverse({
       model: "x", messages: [{ role: "user", content: "hi" }],
       tools: [{ type: "function", function: { name: "f" } }],
-    }, getModel("llama-3-8b")!);
+      // DeepSeek-R1 is a reasoning model with no tool-calling support, so
+      // requesting tools must fail loudly rather than silently dropping them.
+    }, getModel("deepseek-r1")!);
   } catch { threw = true; }
   check("tools on unsupported model rejected", threw);
 }
@@ -176,7 +182,7 @@ console.log("\n-- auto router --");
   check("auto:balanced recognised",  parseAutoModel("auto:balanced") === "balanced");
   check("case-insensitive",          parseAutoModel("AUTO:Cheap") === "cheap");
   // A real slug must never be mistaken for a routing directive.
-  check("real slug not treated as auto", parseAutoModel("claude-3-5-sonnet") === null);
+  check("real slug not treated as auto", parseAutoModel("claude-sonnet-4-5") === null);
   check("unknown tier rejected",     parseAutoModel("auto:fastest") === null);
   check("prefix lookalike rejected", parseAutoModel("autopilot") === null);
 }
@@ -256,7 +262,7 @@ console.log("\n-- converse -> openai --");
     output: { message: { role: "assistant", content: [{ text: "Hi there" }] } },
     stopReason: "end_turn",
     usage: { inputTokens: 10, outputTokens: 3, totalTokens: 13 },
-  }, "claude-3-5-sonnet");
+  }, "claude-sonnet-4-5");
   check("content mapped", completion.choices[0]!.message.content === "Hi there", completion);
   check("finish_reason mapped", completion.choices[0]!.finish_reason === "stop", completion);
   check("usage mapped", completion.usage.total_tokens === 13, completion.usage);
@@ -283,7 +289,7 @@ console.log("\n-- converse -> openai --");
 
 console.log("\n-- stream translation --");
 {
-  const t = new StreamTranslator("claude-3-5-sonnet");
+  const t = new StreamTranslator("claude-sonnet-4-5");
   const ev = (eventType: string, body: unknown) => ({ headers: {}, body, eventType, messageType: "event" });
 
   const start = t.handle(ev("messageStart", { role: "assistant" }));
