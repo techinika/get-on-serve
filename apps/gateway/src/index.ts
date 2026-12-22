@@ -6,6 +6,7 @@ import { enforceRateLimit, enforceTokenLimit } from "./ratelimit.js";
 import { chatCompletions } from "./routes/chat.js";
 import { embeddings } from "./routes/embeddings.js";
 import { sendEmail } from "./routes/emails.js";
+import { mailIdentities } from "./routes/identities.js";
 import { getModelRoute, listModelsRoute, recommendRoute } from "./routes/models.js";
 
 /**
@@ -29,7 +30,7 @@ import { getModelRoute, listModelsRoute, recommendRoute } from "./routes/models.
 
 const CORS_HEADERS: Record<string, string> = {
   "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
   "access-control-allow-headers": "authorization, content-type, x-api-key, x-request-id",
   "access-control-max-age": "86400",
 };
@@ -110,6 +111,30 @@ async function route(request: Request, ctx: Ctx, url: URL): Promise<Response> {
     case "POST /v1/emails": {
       const { response, auth } = await sendEmail(request, ctx, credentials);
       // Mail is rate limited by request only; a token limit is meaningless here.
+      await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
+      return response;
+    }
+
+    case "GET /v1/mail/identities": {
+      const { response, auth } = await mailIdentities(request, ctx, credentials, "list");
+      await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
+      return response;
+    }
+
+    case "POST /v1/mail/identities": {
+      const { response, auth } = await mailIdentities(request, ctx, credentials, "create");
+      await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
+      return response;
+    }
+
+    case "POST /v1/mail/identities/verify": {
+      const { response, auth } = await mailIdentities(request, ctx, credentials, "verify");
+      await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
+      return response;
+    }
+
+    case "DELETE /v1/mail/identities": {
+      const { response, auth } = await mailIdentities(request, ctx, credentials, "delete");
       await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
       return response;
     }

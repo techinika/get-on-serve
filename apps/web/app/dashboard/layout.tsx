@@ -10,6 +10,7 @@ const NAV = [
   { href: "/dashboard/playground", label: "Playground" },
   { href: "/dashboard/keys", label: "API keys" },
   { href: "/dashboard/models", label: "Models" },
+  { href: "/dashboard/mail", label: "Mail" },
   { href: "/dashboard/usage", label: "Usage" },
   { href: "/dashboard/requests", label: "Requests" },
   { href: "/dashboard/billing", label: "Billing" },

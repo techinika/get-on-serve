@@ -23,10 +23,15 @@ export const runtime = "nodejs";
 interface NotificationMessage {
   msg_id: number;
   message: {
-    type: "low_balance";
+    type: "low_balance" | "identity_verified" | "margin_alert";
     account_id: string;
     email: string;
-    balance_micro_usd: number;
+    balance_micro_usd?: number;
+    /** identity_verified */
+    identity?: string;
+    /** margin_alert — operator-facing, not sent to customers */
+    model?: string;
+    margin_pct?: number;
   };
 }
 
@@ -52,7 +57,8 @@ export async function POST(request: Request) {
   let skipped = 0;
 
   for (const msg of batch) {
-    const { type, email, balance_micro_usd } = msg.message;
+    const { type, email } = msg.message;
+    const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
 
     try {
       if (type === "low_balance" && email) {
@@ -60,10 +66,25 @@ export async function POST(request: Request) {
           to: email,
           subject: "Your Serve credit is running low",
           body:
-            `Your balance is ${formatUsd(balance_micro_usd, 4)}.\n\n` +
+            `Your balance is ${formatUsd(msg.message.balance_micro_usd ?? 0, 4)}.\n\n` +
             `API requests will start failing with a 402 once it is exhausted.\n\n` +
-            `Top up: ${process.env.NEXT_PUBLIC_SITE_URL ?? ""}/dashboard/billing`,
+            `Top up: ${site}/dashboard/billing`,
         });
+        sent++;
+      } else if (type === "identity_verified" && email) {
+        await sendEmail({
+          to: email,
+          subject: `${msg.message.identity} is verified`,
+          body:
+            `Your sending domain ${msg.message.identity} is verified.\n\n` +
+            `You can now send email from any address at that domain.\n\n` +
+            `${site}/dashboard/mail`,
+        });
+        sent++;
+      } else if (type === "margin_alert") {
+        // Operator-facing. Deliberately not emailed to the customer — it
+        // exposes upstream cost — but logged so it shows up in worker logs.
+        console.warn("MARGIN_ALERT", msg.message);
         sent++;
       } else {
         skipped++;

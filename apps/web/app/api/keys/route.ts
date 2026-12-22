@@ -19,7 +19,7 @@ export async function GET() {
   const { data, error } = await supabase
     .from("api_keys")
     .select(
-      "id, name, key_prefix, key_last4, allowed_models, spend_cap_micro_usd, spent_micro_usd, rpm_limit, status, last_used_at, created_at",
+      "id, name, key_prefix, key_last4, allowed_models, spend_cap_micro_usd, spent_micro_usd, rpm_limit, scopes, status, last_used_at, created_at",
     )
     .eq("account_id", account.id)
     .order("created_at", { ascending: false });
@@ -37,7 +37,19 @@ export async function POST(request: Request) {
     allowedModels?: string[];
     spendCapUsd?: number;
     rpmLimit?: number;
+    scopes?: string[];
   };
+
+  // Product scope. Defaults to ai-only rather than everything: a key should
+  // start with the narrowest useful access, and a mail key embedded in a client
+  // app must not be able to spend credit on inference.
+  const scopes = (body.scopes ?? ["ai"]).filter((s) => s === "ai" || s === "mail");
+  if (scopes.length === 0) {
+    return NextResponse.json(
+      { error: "At least one product scope is required ('ai' and/or 'mail')" },
+      { status: 400 },
+    );
+  }
 
   const admin = createAdminClient();
 
@@ -71,8 +83,9 @@ export async function POST(request: Request) {
           ? Math.round(body.spendCapUsd * 1_000_000)
           : null,
       rpm_limit: Math.min(Math.max(body.rpmLimit ?? 120, 1), 10_000),
+      scopes,
     })
-    .select("id, name, key_prefix, key_last4, created_at")
+    .select("id, name, key_prefix, key_last4, scopes, created_at")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

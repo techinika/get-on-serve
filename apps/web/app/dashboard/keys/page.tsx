@@ -12,7 +12,7 @@ export default async function KeysPage() {
   const { data: keys } = await supabase
     .from("api_keys")
     .select(
-      "id, name, key_prefix, key_last4, allowed_models, spend_cap_micro_usd, spent_micro_usd, rpm_limit, status, last_used_at, created_at",
+      "id, name, key_prefix, key_last4, allowed_models, spend_cap_micro_usd, spent_micro_usd, rpm_limit, scopes, status, last_used_at, created_at",
     )
     .eq("account_id", account.id)
     .order("created_at", { ascending: false });

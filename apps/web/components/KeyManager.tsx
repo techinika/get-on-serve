@@ -12,6 +12,7 @@ interface ApiKey {
   spend_cap_micro_usd: number | null;
   spent_micro_usd: number;
   rpm_limit: number;
+  scopes: string[];
   status: string;
   last_used_at: string | null;
   created_at: string;
@@ -33,6 +34,9 @@ export function KeyManager({ initialKeys, models }: Props) {
     allowedModels: [] as string[],
     spendCapUsd: "",
     rpmLimit: "120",
+    // Narrowest useful default. A key that can do everything is the wrong
+    // starting point when one product costs ~100x more per call than the other.
+    scopes: ["ai"] as string[],
   });
 
   async function createKey(e: React.FormEvent) {
@@ -49,6 +53,7 @@ export function KeyManager({ initialKeys, models }: Props) {
           allowedModels: form.allowedModels,
           spendCapUsd: form.spendCapUsd ? Number(form.spendCapUsd) : undefined,
           rpmLimit: Number(form.rpmLimit) || 120,
+          scopes: form.scopes,
         }),
       });
       const data = await res.json();
@@ -56,7 +61,7 @@ export function KeyManager({ initialKeys, models }: Props) {
 
       // Held in component state only — never persisted, never re-fetchable.
       setNewKey(data.key);
-      setForm({ name: "", allowedModels: [], spendCapUsd: "", rpmLimit: "120" });
+      setForm({ name: "", allowedModels: [], spendCapUsd: "", rpmLimit: "120", scopes: ["ai"] });
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -149,6 +154,46 @@ export function KeyManager({ initialKeys, models }: Props) {
         </div>
 
         <div>
+          <span className="label">Products</span>
+          <p className="pb-2 text-xs text-muted">
+            What this key may be used for. A mail-only key cannot spend credit on
+            inference, which makes it far safer to embed in a client app.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { key: "ai", label: "AI" },
+              { key: "mail", label: "Mail" },
+            ].map((p) => {
+              const on = form.scopes.includes(p.key);
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      scopes: on
+                        ? form.scopes.filter((s) => s !== p.key)
+                        : [...form.scopes, p.key],
+                    })
+                  }
+                  className={`btn ${
+                    on
+                      ? "bg-accent text-white"
+                      : "border border-border text-zinc-200 hover:bg-zinc-800"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          {form.scopes.length === 0 && (
+            <p className="pt-2 text-xs text-amber-400">Select at least one product.</p>
+          )}
+        </div>
+
+        <div>
           <span className="label">Restrict to models (optional)</span>
           <p className="pb-2 text-xs text-muted">
             Leave empty to allow every model. Useful when handing a key to a
@@ -182,7 +227,11 @@ export function KeyManager({ initialKeys, models }: Props) {
 
         {error && <p className="text-sm text-red-400">{error}</p>}
 
-        <button type="submit" className="btn-primary" disabled={creating}>
+        <button
+          type="submit"
+          className="btn-primary"
+          disabled={creating || form.scopes.length === 0}
+        >
           {creating ? "Creating…" : "Create key"}
         </button>
       </form>
@@ -202,6 +251,9 @@ export function KeyManager({ initialKeys, models }: Props) {
               <div className="flex items-center gap-2">
                 <span className="font-medium">{k.name}</span>
                 {k.status === "revoked" && <span className="badge text-red-400">Revoked</span>}
+                {(k.scopes ?? ["ai"]).map((sc) => (
+                  <span key={sc} className="badge uppercase">{sc}</span>
+                ))}
                 {k.allowed_models.length > 0 && (
                   <span className="badge">{k.allowed_models.length} models</span>
                 )}

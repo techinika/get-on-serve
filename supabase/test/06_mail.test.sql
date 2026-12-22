@@ -209,3 +209,131 @@ end $$;
 
 \echo ''
 \echo 'ALL MAIL PRODUCT TESTS PASSED'
+
+\echo ''
+\echo '-- identity management RPCs --'
+do $$
+declare v_acct uuid; v_other uuid; v_user uuid; r jsonb; row record;
+begin
+  select id into v_acct from public.accounts
+   where owner_id = '11111111-1111-1111-1111-111111111111';
+
+  -- Create.
+  r := public.gw_create_identity(v_acct, 'new.example.net', 'domain',
+                                 '{tok1,tok2,tok3}', 'pending');
+  perform assert_eq('identity created', (r->>'ok')::boolean, true);
+  perform assert_eq('dkim tokens stored',
+    (select array_length(dkim_tokens, 1) from public.sender_identities
+      where identity = 'new.example.net'), 3);
+
+  -- Re-adding your own identity refreshes tokens instead of erroring: SES
+  -- reissues DKIM tokens when an identity is recreated.
+  r := public.gw_create_identity(v_acct, 'new.example.net', 'domain',
+                                 '{new1,new2,new3}', 'pending');
+  perform assert_eq('re-add refreshes tokens', (r->>'ok')::boolean, true);
+  perform assert_eq('tokens replaced',
+    (select dkim_tokens[1] from public.sender_identities
+      where identity = 'new.example.net'), 'new1');
+
+  -- Another account must not be able to claim it.
+  v_user := gen_random_uuid();
+  insert into auth.users (id, email) values (v_user, 'thief@example.com');
+  select id into v_other from public.accounts where owner_id = v_user;
+
+  r := public.gw_create_identity(v_other, 'new.example.net', 'domain', '{x}', 'pending');
+  perform assert_eq('cross-account claim refused', (r->>'ok')::boolean, false);
+  perform assert_eq('claim refusal reason', r->>'reason', 'claimed_by_another_account');
+
+  -- Status transition sets verified_at once.
+  perform public.gw_set_identity_status(v_acct, 'new.example.net', 'verified', null);
+  select verified_at, status into row from public.sender_identities
+   where identity = 'new.example.net';
+  perform assert_eq('verified_at set on transition', row.verified_at is not null, true);
+  perform assert_eq('status is verified', row.status, 'verified');
+
+  -- A re-check must not overwrite the original verification timestamp.
+  declare v_first timestamptz;
+  begin
+    select verified_at into v_first from public.sender_identities
+     where identity = 'new.example.net';
+    perform pg_sleep(0.01);
+    perform public.gw_set_identity_status(v_acct, 'new.example.net', 'verified', null);
+    perform assert_eq('verified_at not overwritten',
+      (select verified_at from public.sender_identities where identity = 'new.example.net'),
+      v_first);
+  end;
+
+  -- Reverting to pending clears it, so a lapsed domain cannot look verified.
+  perform public.gw_set_identity_status(v_acct, 'new.example.net', 'pending', null);
+  perform assert_eq('verified_at cleared on revert',
+    (select verified_at from public.sender_identities where identity = 'new.example.net'),
+    null::timestamptz);
+end $$;
+
+\echo ''
+\echo '-- pending identity sweep --'
+do $$
+declare v_acct uuid; v_count int; m record;
+begin
+  select id into v_acct from public.accounts
+   where owner_id = '11111111-1111-1111-1111-111111111111';
+
+  -- Just-checked identities are skipped: DNS will not have changed and each
+  -- check costs an SES API call.
+  update public.sender_identities set last_checked_at = now()
+   where account_id = v_acct;
+  v_count := public.enqueue_pending_identities();
+  perform assert_eq('recently-checked identities skipped', v_count, 0);
+
+  -- Stale pending identities are queued.
+  update public.sender_identities
+     set last_checked_at = now() - interval '2 hours', status = 'pending'
+   where identity = 'new.example.net';
+  v_count := public.enqueue_pending_identities();
+  perform assert_eq('stale pending identity queued', v_count > 0, true);
+
+  select * into m from public.queue_read('identity_verify', 30, 5);
+  perform assert_eq('queued payload carries identity',
+                    m.message->>'identity' is not null, true);
+  perform pgmq.delete('identity_verify', m.msg_id);
+
+  -- Abandoned identities stop being polled forever.
+  update public.sender_identities
+     set created_at = now() - interval '30 days',
+         last_checked_at = now() - interval '2 hours'
+   where identity = 'new.example.net';
+  update public.sender_identities set status = 'verified'
+   where identity <> 'new.example.net' and account_id = v_acct;
+  v_count := public.enqueue_pending_identities();
+  perform assert_eq('abandoned identity not polled', v_count, 0);
+end $$;
+
+\echo ''
+\echo '-- notification helper --'
+do $$
+declare v_acct uuid; v_id bigint; m record; v_raised boolean := false;
+begin
+  select id into v_acct from public.accounts
+   where owner_id = '11111111-1111-1111-1111-111111111111';
+
+  v_id := public.queue_send_notification('identity_verified', v_acct,
+                                         jsonb_build_object('identity', 'x.example.com'));
+  perform assert_eq('notification queued', v_id is not null, true);
+
+  select * into m from public.queue_read('notifications', 30, 5);
+  perform assert_eq('notification type', m.message->>'type', 'identity_verified');
+  perform assert_eq('notification carries email', m.message->>'email', 'dev@example.com');
+  perform assert_eq('payload merged', m.message->>'identity', 'x.example.com');
+  perform pgmq.delete('notifications', m.msg_id);
+
+  -- The type whitelist stops a compromised route flooding the queue.
+  begin
+    perform public.queue_send_notification('arbitrary_spam', v_acct, '{}');
+  exception when others then
+    v_raised := true;
+  end;
+  perform assert_eq('unknown notification type rejected', v_raised, true);
+end $$;
+
+\echo ''
+\echo 'ALL IDENTITY TESTS PASSED'
