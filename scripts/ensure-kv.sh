@@ -7,11 +7,13 @@
 #
 # Rather than make someone paste a 32-char hex id into a committed file, this
 # looks the namespace up by title, creates it if absent, and patches the id in.
-# Run it before deploying; it is idempotent and safe to run repeatedly.
+# Idempotent and safe to re-run.
 #
-# The namespace title follows wrangler's own convention, `<worker>-<binding>`,
-# so a namespace created by `wrangler kv namespace create CACHE` is found here
-# without any extra configuration.
+# TITLE MATCHING: wrangler has changed this convention across versions. v2/v3
+# prefixed the worker name ("serve-gateway-CACHE"); v4 uses the binding name
+# verbatim ("CACHE"). Assuming either one breaks on the other, so every known
+# shape is tried, and a create that fails with "already exists" falls back to a
+# re-list instead of aborting.
 #
 # Usage:
 #   scripts/ensure-kv.sh                # production
@@ -33,56 +35,65 @@ if [[ -z "$WORKER" ]]; then
   exit 1
 fi
 
-# wrangler names namespaces "<worker>-<binding>", and "<worker>-<env>-<binding>"
-# when --env is used.
+# Candidate titles, most specific first. Whichever exists wins.
 if [[ -n "$ENV_NAME" ]]; then
-  TITLE="${WORKER}-${ENV_NAME}-${BINDING}"
+  CANDIDATES=("${WORKER}-${ENV_NAME}-${BINDING}" "${BINDING}-${ENV_NAME}" "${WORKER}-${BINDING}" "${BINDING}")
 else
-  TITLE="${WORKER}-${BINDING}"
+  CANDIDATES=("${WORKER}-${BINDING}" "${BINDING}")
 fi
 
-echo "Looking for KV namespace titled '$TITLE'..."
+echo "Looking for a KV namespace titled one of: ${CANDIDATES[*]}"
 
+# Prints "<id>\t<title>" for the first candidate that exists.
 lookup() {
-  # `kv namespace list` prints a JSON array; pull the id whose title matches.
   "${WRANGLER[@]}" kv namespace list 2>/dev/null \
     | python3 -c '
-import sys, json, re
+import sys, json
 raw = sys.stdin.read()
-# Wrangler prefixes the JSON with banner lines, so start at the first bracket.
+# Wrangler prints banner lines before the JSON array.
 start = raw.find("[")
 if start == -1:
     sys.exit(0)
 try:
-    for ns in json.loads(raw[start:]):
-        if ns.get("title") == sys.argv[1]:
-            print(ns["id"]); break
+    namespaces = json.loads(raw[start:])
 except Exception:
-    pass
-' "$TITLE"
+    sys.exit(0)
+by_title = {ns.get("title"): ns.get("id") for ns in namespaces}
+for want in sys.argv[1:]:
+    if want in by_title:
+        print(f"{by_title[want]}\t{want}")
+        break
+' "${CANDIDATES[@]}"
 }
 
-ID="$(lookup || true)"
+found="$(lookup || true)"
 
-if [[ -z "$ID" ]]; then
-  echo "  not found — creating it"
+if [[ -z "$found" ]]; then
+  echo "  none found — creating '${BINDING}'"
+  # A create can still race or collide with a namespace that the list call did
+  # not surface, so a failure here is not fatal; we re-list and check.
   if [[ -n "$ENV_NAME" ]]; then
-    "${WRANGLER[@]}" kv namespace create "$BINDING" --env "$ENV_NAME" >/dev/null
+    "${WRANGLER[@]}" kv namespace create "$BINDING" --env "$ENV_NAME" >/dev/null 2>&1 || true
   else
-    "${WRANGLER[@]}" kv namespace create "$BINDING" --env= >/dev/null
+    "${WRANGLER[@]}" kv namespace create "$BINDING" --env= >/dev/null 2>&1 || true
   fi
-  # Re-list rather than parse the creation output, which is decorated prose and
-  # has changed format between wrangler versions.
-  ID="$(lookup || true)"
+  found="$(lookup || true)"
 fi
 
-if [[ -z "$ID" ]]; then
-  echo "Could not resolve or create the KV namespace." >&2
-  echo "Check CLOUDFLARE_API_TOKEN has 'Workers KV Storage: Edit' permission." >&2
+if [[ -z "$found" ]]; then
+  echo >&2
+  echo "Could not resolve or create a KV namespace." >&2
+  echo >&2
+  echo "Namespaces visible to this token:" >&2
+  "${WRANGLER[@]}" kv namespace list 2>&1 | sed 's/^/  /' >&2
+  echo >&2
+  echo "Check CLOUDFLARE_API_TOKEN has 'Workers KV Storage: Edit'." >&2
   exit 1
 fi
 
-echo "  id: $ID"
+ID="${found%%$'\t'*}"
+TITLE="${found##*$'\t'}"
+echo "  matched '$TITLE' -> $ID"
 
 python3 - "$TOML" "$ENV_NAME" "$BINDING" "$ID" <<'PYEOF'
 import re, sys
@@ -91,22 +102,22 @@ path, env_name, binding, new_id = sys.argv[1:5]
 src = open(path).read()
 
 # Target the right [[kv_namespaces]] block: the top-level one, or the
-# [[env.<name>.kv_namespaces]] one. Matching on the section header avoids
+# [[env.<name>.kv_namespaces]] one. Matching the section header prevents
 # rewriting production's id when asked for staging.
 header = rf"\[\[env\.{re.escape(env_name)}\.kv_namespaces\]\]" if env_name else r"\[\[kv_namespaces\]\]"
 pattern = re.compile(
     rf"({header}\s*\nbinding = \"{re.escape(binding)}\"\s*\nid = \")([^\"]*)(\")"
 )
 
-if not pattern.search(src):
+match = pattern.search(src)
+if not match:
     print(f"  WARN: no matching kv_namespaces block for env='{env_name or 'production'}'")
     sys.exit(1)
 
-current = pattern.search(src).group(2)
-if current == new_id:
+if match.group(2) == new_id:
     print("  wrangler.toml already up to date")
     sys.exit(0)
 
 open(path, "w").write(pattern.sub(rf"\g<1>{new_id}\g<3>", src, count=1))
-print(f"  wrangler.toml updated ({current or 'empty'} -> {new_id})")
+print(f"  wrangler.toml updated ({match.group(2) or 'empty'} -> {new_id})")
 PYEOF

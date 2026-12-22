@@ -2,7 +2,7 @@ import { formatUsd } from "@serve/shared";
 import { authorize, extractKey } from "./auth.js";
 import type { Ctx, Env } from "./env.js";
 import { ApiError } from "./errors.js";
-import { enforceRateLimit } from "./ratelimit.js";
+import { enforceRateLimit, enforceTokenLimit } from "./ratelimit.js";
 import { chatCompletions } from "./routes/chat.js";
 import { embeddings } from "./routes/embeddings.js";
 import { getModelRoute, listModelsRoute, recommendRoute } from "./routes/models.js";
@@ -98,13 +98,17 @@ async function route(request: Request, ctx: Ctx, url: URL): Promise<Response> {
   switch (`${request.method} ${path}`) {
     case "POST /v1/chat/completions": {
       const { response, auth } = await chatCompletions(request, ctx, credentials);
-      await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
+      const bucket = auth.key_id ?? auth.account_id;
+      await enforceRateLimit(ctx.env, bucket, auth.rpm_limit);
+      await enforceTokenLimit(ctx.env, bucket, auth.tpm_limit);
       return response;
     }
 
     case "POST /v1/embeddings": {
       const { response, auth } = await embeddings(request, ctx, credentials);
-      await enforceRateLimit(ctx.env, auth.key_id ?? auth.account_id, auth.rpm_limit);
+      const bucket = auth.key_id ?? auth.account_id;
+      await enforceRateLimit(ctx.env, bucket, auth.rpm_limit);
+      await enforceTokenLimit(ctx.env, bucket, auth.tpm_limit);
       return response;
     }
 
@@ -120,6 +124,8 @@ async function route(request: Request, ctx: Ctx, url: URL): Promise<Response> {
         balance_usd: formatUsd(auth.balance_micro_usd, 6),
         balance_micro_usd: auth.balance_micro_usd,
         rpm_limit: auth.rpm_limit,
+        tpm_limit: auth.tpm_limit,
+        prompt_cache: auth.prompt_cache,
         allowed_models: auth.allowed_models.length > 0 ? auth.allowed_models : "all",
         spend_cap_usd:
           auth.spend_cap_micro_usd !== null ? formatUsd(auth.spend_cap_micro_usd, 6) : null,

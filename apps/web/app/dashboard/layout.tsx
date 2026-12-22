@@ -11,7 +11,9 @@ const NAV = [
   { href: "/dashboard/keys", label: "API keys" },
   { href: "/dashboard/models", label: "Models" },
   { href: "/dashboard/usage", label: "Usage" },
+  { href: "/dashboard/requests", label: "Requests" },
   { href: "/dashboard/billing", label: "Billing" },
+  { href: "/dashboard/settings", label: "Settings" },
 ] as const;
 
 export default async function DashboardLayout({

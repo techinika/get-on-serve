@@ -107,6 +107,20 @@ export interface TranslationModel {
   slug: string;
   capabilities: string[];
   maxOutputTokens: number;
+  /** True when Bedrock supports prompt caching for this model. */
+  supportsPromptCache?: boolean;
+}
+
+/** Options that come from account/key configuration rather than the request. */
+export interface TranslationOptions {
+  /**
+   * Insert a cache point after the system prompt. Bedrock then hashes the
+   * system prefix and bills it at the cache-read rate on subsequent calls —
+   * roughly a 90% saving on the repeated portion.
+   */
+  promptCache?: boolean;
+  /** Server-side content filtering, applied by Bedrock. */
+  guardrail?: { id: string; version: string };
 }
 
 export interface TranslatedRequest {
@@ -115,7 +129,11 @@ export interface TranslatedRequest {
   estimatedInputChars: number;
 }
 
-export function toConverse(req: ChatCompletionRequest, model: TranslationModel): TranslatedRequest {
+export function toConverse(
+  req: ChatCompletionRequest,
+  model: TranslationModel,
+  opts: TranslationOptions = {},
+): TranslatedRequest {
   const system: Array<{ text: string }> = [];
   const messages: ConverseMessage[] = [];
   let estimatedInputChars = 0;
@@ -190,12 +208,45 @@ export function toConverse(req: ChatCompletionRequest, model: TranslationModel):
   };
 
   if (system.length > 0 && model.capabilities.includes("system_prompt")) {
-    body.system = system;
+    /*
+     * Prompt caching.
+     *
+     * The cache point goes AFTER the system blocks, marking the system prefix
+     * as reusable. That is the highest-value placement: system prompts are the
+     * part that repeats verbatim across requests in RAG and agent workloads,
+     * while the user turn changes every time.
+     *
+     * Caching is only requested when the prefix is long enough to be worth it.
+     * Bedrock enforces a minimum cacheable length (~1k tokens on Claude) and
+     * rejects or ignores a cache point below it, and a cache WRITE costs more
+     * than an ordinary input token — so caching a short prompt loses money.
+     * ~4000 characters is a conservative stand-in for that threshold.
+     */
+    const systemChars = system.reduce((n, b) => n + b.text.length, 0);
+    const worthCaching =
+      opts.promptCache === true &&
+      model.supportsPromptCache === true &&
+      systemChars >= 4000;
+
+    body.system = worthCaching
+      ? [...system, { cachePoint: { type: "default" as const } }]
+      : system;
   } else if (system.length > 0) {
     // Model has no system-prompt slot: prepend it to the first user turn rather
     // than silently discarding the instructions.
     const text = system.map((s) => s.text).join("\n\n");
     messages[0]!.content.unshift({ text: `${text}\n\n` });
+  }
+
+  if (opts.guardrail) {
+    body.guardrailConfig = {
+      guardrailIdentifier: opts.guardrail.id,
+      guardrailVersion: opts.guardrail.version,
+      // Filter streamed chunks too. `async` would let unfiltered text reach the
+      // client before the verdict arrives, which defeats the purpose.
+      streamProcessingMode: "sync",
+      trace: "disabled",
+    };
   }
 
   const toolConfig = toolsToConfig(req.tools, req.tool_choice);

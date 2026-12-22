@@ -36,6 +36,8 @@ export interface CatalogEntry {
   cacheReadPer1M: number | null;
   intelligence: number;
   speed: number;
+  /** Whether Bedrock accepts a cachePoint for this model. */
+  supportsPromptCache: boolean;
 }
 
 const num = (v: string | number | null | undefined): number | null =>
@@ -58,6 +60,7 @@ function rowToEntry(row: ModelPricingRow): CatalogEntry {
     cacheReadPer1M: num(row.cache_read_per_1m),
     intelligence: row.intelligence,
     speed: row.speed,
+    supportsPromptCache: row.supports_prompt_cache ?? false,
   };
 }
 
@@ -84,6 +87,7 @@ function bundledFallback(): CatalogEntry[] {
     cacheReadPer1M: m.cacheReadPer1M ?? null,
     intelligence: m.intelligence,
     speed: m.speed,
+    supportsPromptCache: m.supportsPromptCache ?? false,
   }));
 }
 

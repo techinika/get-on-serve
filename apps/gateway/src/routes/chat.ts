@@ -7,6 +7,7 @@ import {
   type AuthContext,
 } from "../auth.js";
 import { bedrockIdFor, findEntry } from "../catalog.js";
+import { parseAutoModel, selectAutoModel } from "../router.js";
 import type { Ctx } from "../env.js";
 import { ApiError, errors } from "../errors.js";
 import { toConverse, type TranslationModel } from "../translate/to-bedrock.js";
@@ -50,17 +51,41 @@ export async function chatCompletions(
 
   const requestedMaxTokens = body.max_completion_tokens ?? body.max_tokens ?? 0;
 
+  /*
+   * Automatic model selection.
+   *
+   * Resolved BEFORE authorisation so the chosen slug goes through exactly the
+   * same allowlist, spend-cap and solvency checks as an explicitly named model.
+   * Routing must not become a way to bypass a key's restrictions.
+   */
+  let autoReason: string | undefined;
+  let effectiveModel = body.model;
+  const tier = parseAutoModel(body.model);
+  if (tier) {
+    const picked = await selectAutoModel(ctx.env, body.messages, tier, {
+      requireTools: Array.isArray(body.tools) && body.tools.length > 0,
+    });
+    if (!picked) {
+      throw errors.badRequest(
+        "No model in the catalog can serve this request. Name a model explicitly — see GET /v1/models.",
+        "model",
+      );
+    }
+    effectiveModel = picked.entry.slug;
+    autoReason = picked.reason;
+  }
+
   // Authenticate, enforce allowlist and spend cap, resolve the Bedrock model id
   // and confirm solvency — all in one call, all against live database state.
   const auth = await authorize(ctx.env, {
     ...credentials,
-    modelSlug: body.model,
+    modelSlug: effectiveModel,
     maxOutputTokens: requestedMaxTokens,
     estInputTokens: estimateInputTokens(body.messages),
   });
 
   const resolved = auth.model;
-  if (!resolved) throw errors.modelNotFound(body.model);
+  if (!resolved) throw errors.modelNotFound(effectiveModel);
   if (resolved.modality === "embedding") {
     throw errors.badRequest(
       `'${resolved.slug}' is an embedding model. Use POST /v1/embeddings instead.`,
@@ -68,15 +93,27 @@ export async function chatCompletions(
     );
   }
 
+  // Tell the caller what "auto" resolved to. Without this, debugging a routed
+  // request means guessing which model answered.
+  const autoHeaders: Record<string, string> = autoReason
+    ? { "x-model-selected": resolved.slug, "x-model-reason": autoReason }
+    : {};
+
   const primary: Candidate = {
     slug: resolved.slug,
     bedrockId: resolved.bedrock_id,
     provider: resolved.provider,
     capabilities: resolved.capabilities,
     maxOutputTokens: resolved.max_output_tokens,
+    supportsPromptCache: resolved.supports_prompt_cache,
   };
 
-  const translated = toConverse(body, primary);
+  // Caching and guardrails are account/platform policy, not request options, so
+  // they come from the authorise call rather than from the caller's body.
+  const translated = toConverse(body, primary, {
+    promptCache: auth.prompt_cache,
+    guardrail: auth.guardrail ?? undefined,
+  });
 
   // Fallback chain. These are resolved from the catalog cache rather than via
   // extra authorisation round trips — acceptable because billing is still
@@ -94,14 +131,15 @@ export async function chatCompletions(
       provider: entry.provider,
       capabilities: entry.capabilities,
       maxOutputTokens: entry.maxOutputTokens,
+      supportsPromptCache: entry.supportsPromptCache,
     });
   }
 
   const client = bedrockFor(ctx, auth);
 
   const response = body.stream
-    ? streamResponse(ctx, auth, client, chain, body, translated.body)
-    : await jsonResponse(ctx, auth, client, chain, body, translated.body);
+    ? streamResponse(ctx, auth, client, chain, body, translated.body, autoHeaders)
+    : await jsonResponse(ctx, auth, client, chain, body, translated.body, autoHeaders);
 
   return { response, auth };
 }
@@ -134,6 +172,7 @@ async function jsonResponse(
   chain: Candidate[],
   req: ChatCompletionRequest,
   converseBody: ReturnType<typeof toConverse>["body"],
+  extraHeaders: Record<string, string> = {},
 ): Promise<Response> {
   // Opt-in exact-match cache. A hit never reaches Bedrock, so the database
   // bills it at zero.
@@ -154,7 +193,7 @@ async function jsonResponse(
         streamed: false,
         cacheHit: true,
       });
-      return json(hit, { "x-cache": "HIT" });
+      return json(hit, { "x-cache": "HIT", ...extraHeaders });
     }
   }
 
@@ -163,6 +202,11 @@ async function jsonResponse(
   for (const [index, model] of chain.entries()) {
     try {
       const res: ConverseResponse = await client.converse(model.bedrockId, converseBody);
+
+      // A guardrail block comes back as a normal 200 with stopReason
+      // "guardrail_intervened" — it is not an error from Bedrock's point of
+      // view. Billing still applies: the tokens were processed upstream.
+      const blocked = res.stopReason === "guardrail_intervened";
       const completion = toChatCompletion(res, model.slug);
 
       usage.record(ctx, {
@@ -178,14 +222,20 @@ async function jsonResponse(
         },
         latencyMs: Date.now() - ctx.startedAt,
         statusCode: 200,
+        errorCode: blocked ? "content_filter" : undefined,
         streamed: false,
         cacheHit: false,
       });
 
-      if (cacheKey) ctx.exec.waitUntil(writeCache(ctx.env, cacheKey, completion));
+      // Never cache a filtered response: the block is a property of the policy,
+      // not of the prompt, and policy can change.
+      if (cacheKey && !blocked) {
+        ctx.exec.waitUntil(writeCache(ctx.env, cacheKey, completion));
+      }
 
       return json(completion, {
         "x-cache": "MISS",
+        ...extraHeaders,
         ...(index > 0 ? { "x-fallback-model": model.slug } : {}),
       });
     } catch (err) {
@@ -224,6 +274,7 @@ function streamResponse(
   chain: Candidate[],
   req: ChatCompletionRequest,
   converseBody: ReturnType<typeof toConverse>["body"],
+  extraHeaders: Record<string, string> = {},
 ): Response {
   const includeUsage = req.stream_options?.include_usage === true;
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
@@ -327,6 +378,7 @@ function streamResponse(
       // Stops nginx and similar proxies from buffering, which would destroy
       // time-to-first-token for self-hosted clients.
       "x-accel-buffering": "no",
+      ...extraHeaders,
     },
   });
 }

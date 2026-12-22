@@ -33,6 +33,7 @@ export default async function HomePage() {
         <nav className="flex items-center gap-6 text-sm text-muted">
           <Link href="/#models" className="hover:text-zinc-100">Models</Link>
           <Link href="/#pricing" className="hover:text-zinc-100">Pricing</Link>
+          <Link href="/docs" className="hover:text-zinc-100">Docs</Link>
           {user ? (
             <Link href="/dashboard" className="btn-primary">Dashboard</Link>
           ) : (
@@ -58,7 +59,7 @@ export default async function HomePage() {
           ) : (
             <Link href="/login" className="btn-primary">Start with $0.25 free</Link>
           )}
-          <Link href="/#quickstart" className="btn-secondary">See the 3-line setup</Link>
+          <Link href="/docs" className="btn-secondary">Read the docs</Link>
         </div>
       </section>
 

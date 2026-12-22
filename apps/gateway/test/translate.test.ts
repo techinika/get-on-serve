@@ -4,6 +4,12 @@ import { getModel } from "../../../packages/shared/src/catalog";
 import { toConverse, mapStopReason } from "../src/translate/to-bedrock";
 import { StreamTranslator, toChatCompletion } from "../src/translate/to-openai";
 import type { ChatCompletionRequest } from "../../../packages/shared/src/openai";
+import type { ConverseSystemBlock } from "../src/bedrock/client";
+import { parseAutoModel } from "../src/router";
+
+/** `system` is a union of text blocks and cache markers; narrow before reading. */
+const systemText = (b: ConverseSystemBlock | undefined): string | undefined =>
+  b && "text" in b ? b.text : undefined;
 
 let failures = 0;
 function check(name: string, cond: boolean, detail?: unknown) {
@@ -85,7 +91,7 @@ console.log("\n-- openai -> converse --");
     temperature: 0.5,
   };
   const { body } = toConverse(req, sonnet);
-  check("system hoisted out of messages", body.system?.[0]?.text === "You are terse.", body.system);
+  check("system hoisted out of messages", systemText(body.system?.[0]) === "You are terse.", body.system);
   check("only user message remains", body.messages.length === 1, body.messages);
   check("maxTokens mapped", body.inferenceConfig?.maxTokens === 100, body.inferenceConfig);
   check("temperature mapped", body.inferenceConfig?.temperature === 0.5, body.inferenceConfig);
@@ -162,6 +168,88 @@ console.log("\n-- openai -> converse --");
   check("base64 image accepted", body.messages[0]!.content[1]?.image?.format === "png", body.messages[0]);
 }
 
+console.log("\n-- auto router --");
+{
+  check("auto -> balanced",          parseAutoModel("auto") === "balanced");
+  check("auto:cheap recognised",     parseAutoModel("auto:cheap") === "cheap");
+  check("auto:quality recognised",   parseAutoModel("auto:quality") === "quality");
+  check("auto:balanced recognised",  parseAutoModel("auto:balanced") === "balanced");
+  check("case-insensitive",          parseAutoModel("AUTO:Cheap") === "cheap");
+  // A real slug must never be mistaken for a routing directive.
+  check("real slug not treated as auto", parseAutoModel("claude-3-5-sonnet") === null);
+  check("unknown tier rejected",     parseAutoModel("auto:fastest") === null);
+  check("prefix lookalike rejected", parseAutoModel("autopilot") === null);
+}
+
+console.log("\n-- prompt caching --");
+{
+  const cacheable = { ...sonnet, supportsPromptCache: true };
+  const longSystem = "You are a careful assistant. ".repeat(200); // ~5800 chars
+  const shortSystem = "Be terse.";
+
+  // Long, reusable prefix on a supported model: cache it.
+  const a = toConverse({
+    model: "x",
+    messages: [{ role: "system", content: longSystem }, { role: "user", content: "hi" }],
+  }, cacheable, { promptCache: true });
+  const last = a.body.system?.[a.body.system.length - 1];
+  check("cache point appended for long system prompt",
+    !!last && "cachePoint" in last, a.body.system?.length);
+
+  // Short prefix: a cache WRITE costs more than plain input, so caching it loses
+  // money. Must be skipped.
+  const b = toConverse({
+    model: "x",
+    messages: [{ role: "system", content: shortSystem }, { role: "user", content: "hi" }],
+  }, cacheable, { promptCache: true });
+  check("short system prompt not cached",
+    !b.body.system?.some((x) => "cachePoint" in x), b.body.system);
+
+  // Account opted out.
+  const c = toConverse({
+    model: "x",
+    messages: [{ role: "system", content: longSystem }, { role: "user", content: "hi" }],
+  }, cacheable, { promptCache: false });
+  check("caching respects account opt-out",
+    !c.body.system?.some((x) => "cachePoint" in x), c.body.system);
+
+  // Model cannot cache: never send a cache point, Bedrock would reject it.
+  const d = toConverse({
+    model: "x",
+    messages: [{ role: "system", content: longSystem }, { role: "user", content: "hi" }],
+  }, { ...sonnet, supportsPromptCache: false }, { promptCache: true });
+  check("no cache point for unsupported model",
+    !d.body.system?.some((x) => "cachePoint" in x), d.body.system);
+
+  // The system text itself must survive untouched alongside the marker.
+  check("system text preserved with cache point",
+    systemText(a.body.system?.[0])?.startsWith("You are a careful assistant.") === true, true);
+}
+
+console.log("\n-- guardrails --");
+{
+  const withGuard = toConverse({
+    model: "x", messages: [{ role: "user", content: "hi" }],
+  }, sonnet, { guardrail: { id: "gr-abc123", version: "1" } });
+
+  check("guardrail id forwarded",
+    withGuard.body.guardrailConfig?.guardrailIdentifier === "gr-abc123",
+    withGuard.body.guardrailConfig);
+  check("guardrail version forwarded",
+    withGuard.body.guardrailConfig?.guardrailVersion === "1",
+    withGuard.body.guardrailConfig);
+  // async would let unfiltered text reach the client before the verdict lands.
+  check("streaming filtered synchronously",
+    withGuard.body.guardrailConfig?.streamProcessingMode === "sync",
+    withGuard.body.guardrailConfig);
+
+  const without = toConverse({
+    model: "x", messages: [{ role: "user", content: "hi" }],
+  }, sonnet, {});
+  check("no guardrail config when unset",
+    without.body.guardrailConfig === undefined, without.body.guardrailConfig);
+}
+
 console.log("\n-- converse -> openai --");
 {
   const completion = toChatCompletion({
@@ -177,6 +265,8 @@ console.log("\n-- converse -> openai --");
   check("max_tokens -> length", mapStopReason("max_tokens") === "length");
   check("tool_use -> tool_calls", mapStopReason("tool_use") === "tool_calls");
   check("content_filtered -> content_filter", mapStopReason("content_filtered") === "content_filter");
+  check("guardrail_intervened -> content_filter",
+    mapStopReason("guardrail_intervened") === "content_filter");
 }
 {
   // Pure tool-call turns must report null content, like OpenAI does.

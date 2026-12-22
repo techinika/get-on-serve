@@ -76,6 +76,8 @@ export interface ModelSpec {
   description: string;
   /** Region-prefixed cross-region inference profile required. */
   requiresInferenceProfile: boolean;
+  /** Whether Bedrock accepts a cachePoint for this model. */
+  supportsPromptCache?: boolean;
 }
 
 export const MODELS: ModelSpec[] = [
@@ -98,6 +100,7 @@ export const MODELS: ModelSpec[] = [
     description:
       "Strongest prefix-free model for coding and tool use. 200K context.",
     requiresInferenceProfile: false,
+    supportsPromptCache: true,
   },
   {
     slug: "claude-3-5-haiku",
@@ -117,6 +120,7 @@ export const MODELS: ModelSpec[] = [
     description:
       "Fast and inexpensive. The default pick for high-volume production traffic.",
     requiresInferenceProfile: false,
+    supportsPromptCache: true,
   },
   {
     slug: "claude-3-haiku",
@@ -135,6 +139,7 @@ export const MODELS: ModelSpec[] = [
     tasks: ["chat", "classification", "extraction", "bulk", "translation", "vision"],
     description: "Cheapest Claude. Widest regional availability of any model here.",
     requiresInferenceProfile: false,
+    supportsPromptCache: true,
   },
   {
     slug: "claude-3-opus",
@@ -153,6 +158,7 @@ export const MODELS: ModelSpec[] = [
     tasks: ["reasoning", "coding", "creative", "agents"],
     description: "High capability, high cost, limited regions. Use selectively.",
     requiresInferenceProfile: false,
+    supportsPromptCache: true,
   },
 
   // --------------------------------------------------------------- Meta Llama

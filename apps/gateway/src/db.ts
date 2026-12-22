@@ -63,6 +63,8 @@ export interface ResolvedModel {
   capabilities: string[];
   context_window: number;
   max_output_tokens: number;
+  /** Whether Bedrock accepts a cachePoint for this model. */
+  supports_prompt_cache: boolean;
 }
 
 /** Successful result of `gw_authorize_request`. */
@@ -77,6 +79,12 @@ export interface AuthorizedRow {
   spent_micro_usd: number;
   allowed_models: string[];
   estimated_max_micro_usd: number;
+  /** Tokens per minute. Bedrock quotas are token-based, not request-based. */
+  tpm_limit: number;
+  /** Account-level opt-in for Bedrock prompt caching. */
+  prompt_cache: boolean;
+  /** Platform guardrail, or null for BYO-key traffic. */
+  guardrail: { id: string; version: string } | null;
   model: ResolvedModel | null;
   byo_access_key_id: string | null;
   byo_secret_key: string | null;
@@ -140,4 +148,6 @@ export interface ModelPricingRow {
   cache_write_per_1m: string | number | null;
   intelligence: number;
   speed: number;
+  requires_inference_profile?: boolean;
+  supports_prompt_cache?: boolean;
 }

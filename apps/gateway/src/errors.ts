@@ -100,6 +100,28 @@ export const errors = {
       "model_not_allowed",
     ),
 
+  tokenRateLimited: (retryAfter: number, used: number, limit: number) =>
+    new ApiError(
+      429,
+      "rate_limit_error",
+      `Token rate limit exceeded (${used.toLocaleString()} of ${limit.toLocaleString()} tokens/min). ` +
+        `Retry in ${retryAfter}s, or raise the limit at /dashboard/keys.`,
+      undefined,
+      "token_rate_limit_exceeded",
+    ),
+
+  // Mirrors OpenAI's content_filter semantics so existing client error handling
+  // reacts correctly without special-casing us.
+  contentFiltered: (detail?: string) =>
+    new ApiError(
+      400,
+      "invalid_request_error",
+      detail ??
+        "This request was blocked by the content policy. Rephrase and try again.",
+      undefined,
+      "content_filter",
+    ),
+
   rateLimited: (retryAfter: number) =>
     new ApiError(
       429,

@@ -1,4 +1,5 @@
 import { Db } from "./db.js";
+import { recordTokenUsage } from "./ratelimit.js";
 import type { Ctx } from "./env.js";
 import type { AuthContext } from "./auth.js";
 import type { TokenUsage } from "@serve/shared";
@@ -36,6 +37,17 @@ export interface MeterInput {
 
 export function record(ctx: Ctx, input: MeterInput): void {
   ctx.exec.waitUntil(persist(ctx, input));
+
+  // Feed the tokens-per-minute window. Done post-response so it costs the
+  // customer nothing, which does mean the current request is not counted
+  // against itself — intentional, since its size is unknown until it finishes.
+  const total =
+    input.usage.inputTokens +
+    input.usage.outputTokens +
+    (input.usage.cacheReadTokens ?? 0);
+  ctx.exec.waitUntil(
+    recordTokenUsage(ctx.env, input.auth.key_id ?? input.auth.account_id, total),
+  );
 
   if (ctx.env.ANALYTICS) {
     // Analytics Engine absorbs high-cardinality telemetry far more cheaply than

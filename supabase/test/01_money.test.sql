@@ -50,11 +50,15 @@ begin
   select * into c from public.calc_request_cost('claude-3-haiku', 10, 5);
   perform assert_eq('floor enforced on tiny request', c.billed_micro_usd, 1000::bigint);
 
-  -- This model has no prompt-cache rate, so cache reads must fall back to the
-  -- standard input rate (3.00/1M) rather than silently costing nothing. Mirrors
-  -- the same assertion in the TypeScript suite.
+  -- Anthropic models carry prompt-cache pricing (read = 0.1x input), so a cache
+  -- read on a 3.00/1M model bills at 0.30/1M.
   select * into c from public.calc_request_cost('claude-3-5-sonnet', 0, 0, 1000, 0);
-  perform assert_eq('cache reads fall back to input rate', c.upstream_micro_usd, 3000::bigint);
+  perform assert_eq('cache read billed at cache rate', c.upstream_micro_usd, 300::bigint);
+
+  -- A cache WRITE costs MORE than plain input (1.25x), which is why the gateway
+  -- refuses to cache short prefixes.
+  select * into c from public.calc_request_cost('claude-3-5-sonnet', 0, 0, 0, 1000);
+  perform assert_eq('cache write costs a premium', c.upstream_micro_usd, 3750::bigint);
 
   -- A cache hit never touched Bedrock, so it is free.
   select * into c from public.calc_request_cost('claude-3-5-sonnet', 1000, 500, 0, 0, true);

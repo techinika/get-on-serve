@@ -55,6 +55,12 @@ export interface ConverseContentBlock {
     status?: "success" | "error";
   };
   reasoningContent?: { reasoningText?: { text: string; signature?: string } };
+  /**
+   * Marks everything BEFORE this block as cacheable. Bedrock hashes the prefix
+   * and reuses it on later requests, billing those tokens at the (much lower)
+   * cache-read rate.
+   */
+  cachePoint?: { type: "default" };
 }
 
 export interface ConverseMessage {
@@ -70,9 +76,12 @@ export interface ConverseToolSpec {
   };
 }
 
+/** A system block, or a cache marker placed after system content. */
+export type ConverseSystemBlock = { text: string } | { cachePoint: { type: "default" } };
+
 export interface ConverseRequest {
   messages: ConverseMessage[];
-  system?: Array<{ text: string }>;
+  system?: ConverseSystemBlock[];
   inferenceConfig?: {
     maxTokens?: number;
     temperature?: number;
@@ -82,6 +91,17 @@ export interface ConverseRequest {
   toolConfig?: {
     tools: ConverseToolSpec[];
     toolChoice?: { auto?: {} } | { any?: {} } | { tool: { name: string } };
+  };
+  /**
+   * Server-side content filtering. Applied by Bedrock before the model sees the
+   * prompt and before output is returned, so it cannot be prompt-injected away.
+   */
+  guardrailConfig?: {
+    guardrailIdentifier: string;
+    guardrailVersion: string;
+    /** "enabled" also filters streamed chunks; costs a little latency. */
+    streamProcessingMode?: "sync" | "async";
+    trace?: "enabled" | "disabled";
   };
   additionalModelRequestFields?: Record<string, unknown>;
 }
